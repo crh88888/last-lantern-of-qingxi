@@ -1,0 +1,1454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Last Lantern of Qingxi — a paper point-and-click adventure</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #0b1026 radial-gradient(1200px 700px at 50% -10%, #27336b 0%, #0b1026 60%);
+    color: #f6ecd7;
+    font-family: Georgia, "Times New Roman", serif;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 100vh; padding: 14px;
+    user-select: none; -webkit-user-select: none;
+  }
+  #stage {
+    position: relative; width: min(1280px, 100%);
+    aspect-ratio: 16 / 9; max-height: calc(100vh - 28px);
+    border-radius: 14px; overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0,0,0,.65), 0 0 0 3px #3a2c1c, 0 0 0 6px #c99b4a;
+    background: #16204a;
+  }
+  canvas#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
+  .bar {
+    position: absolute; left: 0; right: 0; top: 0; height: 54px;
+    display: flex; align-items: center; gap: 14px; padding: 0 16px;
+    background: linear-gradient(180deg, rgba(10,12,34,.88), rgba(10,12,34,.55) 75%, transparent);
+    pointer-events: none; z-index: 5;
+  }
+  .bar .title { font-size: 19px; letter-spacing: .04em; color: #ffd98a; text-shadow: 0 2px 6px #000; white-space: nowrap; }
+  .bar .title small { display: block; font-size: 10.5px; letter-spacing: .28em; color: #b9c4ee; text-transform: uppercase; }
+  #objective {
+    flex: 1; text-align: center; font-size: 15.5px; font-style: italic; color: #fff3d6;
+    text-shadow: 0 1px 5px #000; padding: 0 8px;
+  }
+  #objective b { color: #ffb45e; font-style: normal; }
+  .tools { display: flex; gap: 7px; pointer-events: auto; }
+  .tools button {
+    font-family: inherit; font-size: 13px; color: #ffe9bb; cursor: pointer;
+    background: rgba(58,38,18,.85); border: 1.5px solid #c99b4a; border-radius: 999px;
+    padding: 5px 13px; transition: background .15s, transform .1s;
+  }
+  .tools button:hover { background: rgba(122,78,28,.95); }
+  .tools button:active { transform: scale(.95); }
+  .tools button.on { background: #b4551f; color: #fff; }
+  #dialogue {
+    position: absolute; left: 18px; bottom: 104px; max-width: 640px; z-index: 6;
+    background: linear-gradient(160deg, rgba(255,248,228,.97), rgba(247,231,196,.97));
+    color: #3a2a16; border: 2px solid #8a5a24; border-radius: 4px 18px 18px 18px;
+    padding: 12px 18px 11px; box-shadow: 0 10px 28px rgba(0,0,0,.45);
+    cursor: pointer; min-height: 74px; pointer-events: none;
+  }
+  #dialogue::after {
+    content: ""; position: absolute; left: 34px; bottom: -13px;
+    border: 7px solid transparent; border-top-color: #8a5a24; border-left-color: #8a5a24;
+  }
+  #speaker { font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: #b4551f; font-weight: bold; margin-bottom: 3px; }
+  #line { font-size: 18px; line-height: 1.38; }
+  #verb {
+    position: absolute; right: 18px; bottom: 100px; z-index: 6; text-align: right;
+    font-size: 15px; font-style: italic; color: #ffe9bb; text-shadow: 0 1px 6px #000, 0 0 14px rgba(0,0,0,.7);
+    pointer-events: none; white-space: nowrap;
+  }
+  #inventory {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 92px; z-index: 7;
+    display: flex; align-items: center; gap: 10px; padding: 10px 18px;
+    background: linear-gradient(0deg, rgba(16,10,26,.96) 55%, rgba(16,10,26,.72));
+    border-top: 2px solid rgba(201,155,74,.75);
+  }
+  #inventory .cap { font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: #c9b083; writing-mode: vertical-rl; transform: rotate(180deg); }
+  .slot {
+    width: 68px; height: 68px; border-radius: 12px; position: relative; cursor: pointer; flex: none;
+    background: radial-gradient(circle at 50% 35%, rgba(255,217,138,.16), rgba(255,255,255,.04) 70%);
+    border: 1.5px dashed rgba(201,155,74,.45);
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .12s, border-color .12s, box-shadow .12s;
+  }
+  .slot.filled { border-style: solid; border-color: rgba(201,155,74,.85); background: radial-gradient(circle at 50% 35%, rgba(255,217,138,.30), rgba(90,52,16,.35) 75%); }
+  .slot.filled:hover { transform: translateY(-4px); }
+  .slot.selected { border-color: #ffd98a; box-shadow: 0 0 0 2px #ffb45e, 0 0 22px rgba(255,180,94,.8); transform: translateY(-6px); }
+  .slot svg { width: 52px; height: 52px; pointer-events: none; }
+  .slot .nm {
+    position: absolute; bottom: -1px; left: 0; right: 0; text-align: center;
+    font-size: 9.5px; letter-spacing: .04em; color: #ffe9bb; text-shadow: 0 1px 3px #000; pointer-events: none;
+  }
+  #progress { margin-left: auto; text-align: right; color: #c9b083; font-size: 12.5px; line-height: 1.5; }
+  #progress .lamps { font-size: 17px; letter-spacing: .35em; color: #6d5a33; }
+  #progress .lamps .lit { color: #ffb45e; text-shadow: 0 0 12px #ffb45e; }
+  #hoverLabel {
+    position: absolute; z-index: 8; pointer-events: none; display: none;
+    background: rgba(20,14,34,.92); color: #ffe9bb; border: 1.5px solid #c99b4a;
+    border-radius: 999px; padding: 4px 14px; font-size: 14.5px; white-space: nowrap;
+    transform: translate(-50%, -130%); box-shadow: 0 6px 18px rgba(0,0,0,.5);
+  }
+  #fade { position: absolute; inset: 0; background: #07081a; opacity: 0; pointer-events: none; transition: opacity .45s; z-index: 9; }
+  .panel {
+    position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(900px 520px at 50% 42%, rgba(10,12,38,.18), rgba(7,8,26,.66));
+  }
+  .card {
+    max-width: 620px; margin: 20px; text-align: center; padding: 34px 44px 30px;
+    background: linear-gradient(165deg, rgba(255,248,228,.98), rgba(243,224,186,.98));
+    color: #3a2a16; border: 3px double #8a5a24; border-radius: 6px 26px 6px 26px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.6);
+  }
+  .card .kicker { font-size: 11.5px; letter-spacing: .34em; text-transform: uppercase; color: #b4551f; }
+  .card h1 { font-size: 42px; line-height: 1.12; margin: 10px 0 4px; color: #40260d; }
+  .card h2 { font-size: 30px; margin: 8px 0 4px; color: #40260d; }
+  .card p { font-size: 16.5px; line-height: 1.55; margin: 12px 0; }
+  .card .how { font-size: 14px; color: #6b4c22; }
+  .card button {
+    font-family: inherit; font-size: 18px; cursor: pointer; margin-top: 14px;
+    color: #fff6e0; background: linear-gradient(180deg, #c65a1e, #9c3f10);
+    border: 2px solid #6e2a08; border-radius: 999px; padding: 11px 38px;
+    box-shadow: 0 8px 20px rgba(120,50,10,.45); transition: transform .12s;
+  }
+  .card button:hover { transform: translateY(-2px) scale(1.03); }
+  .hidden { display: none !important; }
+  #endPanel { justify-content: flex-start; padding-left: 34px; background: radial-gradient(760px 500px at 78% 45%, rgba(10,12,38,.05), rgba(7,8,26,.45)); }
+  #endPanel .card { max-width: 492px; padding: 26px 34px 24px; }
+  @media (max-width: 760px) {
+    .bar .title { font-size: 14px; } #objective { font-size: 12.5px; }
+    #line { font-size: 14.5px; } #dialogue { max-width: 86%; bottom: 100px; }
+    .slot { width: 52px; height: 52px; } .slot svg { width: 40px; height: 40px; }
+    .card h1 { font-size: 29px; } .card { padding: 22px; }
+    #progress { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720"></canvas>
+  <div class="bar">
+    <div class="title">The Last Lantern of Qingxi<small id="actLabel">Act I · The Paper Town</small></div>
+    <div id="objective"></div>
+    <div class="tools">
+      <button id="btnLook" title="Label every hotspot (L)">&#128065; Look</button>
+      <button id="btnHint" title="A nudge from Grandma (H)">Hint</button>
+      <button id="btnSound" title="Sound on / off (M)">Sound</button>
+      <button id="btnRestart" title="Start the tale over">Restart</button>
+    </div>
+  </div>
+  <div id="hoverLabel"></div>
+  <div id="dialogue"><div id="speaker">Mei</div><div id="line"></div></div>
+  <div id="verb"></div>
+  <div id="inventory"><div class="cap">Satchel</div><div id="slots" style="display:flex;gap:10px"></div>
+    <div id="progress"><div class="lamps" id="lamps"></div><div id="clock">the river keeps the time</div></div>
+  </div>
+  <div id="fade"></div>
+  <div class="panel" id="titlePanel">
+    <div class="card">
+      <div class="kicker">A paper point-and-click tale</div>
+      <h1>The Last Lantern<br>of Qingxi</h1>
+      <p>Tonight the river festival begins at moonrise — but Qingxi's great lantern
+      has gone dark, and without its light no shadow-bridge will form to the Moon Gate.
+      You are <b>Mei</b>, apprentice lantern-keeper, armed with a paper umbrella,
+      a box of matches, and a grandmother who answers questions with riddles.</p>
+      <p class="how">Click to walk &amp; examine &middot; click a satchel item, then a hotspot, to use it &middot;
+      combine two items by clicking one onto the other &middot; <b>L</b> labels hotspots, <b>H</b> asks for a hint,
+      arrow keys walk, <b>Tab</b> + <b>Enter</b> plays by keyboard alone.</p>
+      <button id="btnStart">Light the way &#8594;</button>
+    </div>
+  </div>
+  <div class="panel hidden" id="endPanel">
+    <div class="card">
+      <div class="kicker">The festival begins</div>
+      <h2>&#127982; The bridge of shadows holds.</h2>
+      <p id="endText"></p>
+      <p class="how" id="endStats"></p>
+      <button id="btnAgain">Tell the tale again</button>
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+// ============================================================
+// The Last Lantern of Qingxi
+// A point-and-click adventure in a town cut from paper, where
+// light is a building material: a lit lantern casts a shadow,
+// and a shadow, properly aimed, is a bridge.
+// Three acts, one satchel, a chain of small kindnesses:
+//   pole -> kite -> thread;  cat -> silver fish;  thread+fish
+//   -> paper crane -> gate;  cog -> great gear -> firefly jar;
+//   keeper -> moon key;  jar+matches -> great lantern ->
+//   shadow-bridge -> Moon Gate -> sunrise.
+// Everything is drawn each frame on one canvas; no assets, no
+// network, no library. Sound is synthesised with WebAudio.
+// ============================================================
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+const W = 1280, H = 720;
+const $ = id => document.getElementById(id);
+
+// ---------- items ----------
+const ITEMS = {
+  umbrella: { name: 'Paper Umbrella', short: 'Umbrella',
+    look: 'Grandma\'s oil-paper umbrella. It has kept off rain, gossip, and once, a falling roof tile.',
+    icon: '<svg viewBox="0 0 64 64"><path d="M6 34 Q32 4 58 34 Q50 28 43 34 Q36 28 32 34 Q28 28 21 34 Q14 28 6 34Z" fill="#c65a1e" stroke="#6e2a08" stroke-width="2"/><path d="M32 18 V50 q0 7 -7 6" fill="none" stroke="#5a3a16" stroke-width="3.4" stroke-linecap="round"/><circle cx="32" cy="14" r="3" fill="#ffd98a"/></svg>' },
+  matches: { name: 'Box of Matches', short: 'Matches',
+    look: 'Seven matches. Grandma counted them twice and made me promise to bring back the box.',
+    icon: '<svg viewBox="0 0 64 64"><rect x="12" y="26" width="40" height="26" rx="3" fill="#a33b1f" stroke="#5e1d0c" stroke-width="2"/><rect x="12" y="34" width="40" height="9" fill="#f2d492"/><path d="M24 26 L20 10 M34 26 L34 8 M44 26 L48 11" stroke="#d9a45b" stroke-width="3.4" stroke-linecap="round"/><circle cx="20" cy="9" r="4" fill="#e2481d"/><circle cx="34" cy="7" r="4" fill="#e2481d"/><circle cx="48" cy="10" r="4" fill="#e2481d"/></svg>' },
+  pole: { name: 'Bamboo Pole', short: 'Pole',
+    look: 'A lantern-lighter\'s pole, longer than I am and twice as confident.',
+    icon: '<svg viewBox="0 0 64 64"><path d="M14 56 L50 8" stroke="#7fae4c" stroke-width="6" stroke-linecap="round"/><path d="M24 43 l5 4 M35 29 l5 4 M45 16 l5 4" stroke="#4c7027" stroke-width="3"/><circle cx="52" cy="7" r="4.5" fill="#ffd98a" stroke="#b4551f" stroke-width="2"/></svg>' },
+  thread: { name: 'Red Thread', short: 'Thread',
+    look: 'Kite string, festival red. In Qingxi we tie wishes to it and pretend not to peek.',
+    icon: '<svg viewBox="0 0 64 64"><circle cx="30" cy="36" r="17" fill="#c62f2f" stroke="#6e1414" stroke-width="2"/><path d="M15 30 q15 -8 30 0 M14 39 q16 -8 32 0 M19 47 q11 -7 22 0" fill="none" stroke="#f0a0a0" stroke-width="2.4"/><path d="M45 44 q12 4 8 13" fill="none" stroke="#c62f2f" stroke-width="3" stroke-linecap="round"/></svg>' },
+  fish: { name: 'Silver Fish Charm', short: 'Fish',
+    look: 'A silver fish, cool as river water. The cat was sleeping on it like a dragon on a coin.',
+    icon: '<svg viewBox="0 0 64 64"><path d="M8 34 Q26 14 44 30 L56 18 Q54 34 56 50 L44 38 Q26 54 8 34Z" fill="#cfd8e8" stroke="#5d6d8c" stroke-width="2"/><path d="M20 26 q6 8 0 16 M30 23 q7 11 0 22" fill="none" stroke="#8fa2c4" stroke-width="2.2"/><circle cx="17" cy="30" r="3" fill="#22304f"/></svg>' },
+  fishThread: { name: 'Fish on a Thread', short: 'Fish+Thread',
+    look: 'A silver fish dangling from festival thread. Irresistible — to cats, cranes, and fate.',
+    icon: '<svg viewBox="0 0 64 64"><path d="M32 4 V22" stroke="#c62f2f" stroke-width="3"/><circle cx="32" cy="25" r="3.4" fill="none" stroke="#8a5a24" stroke-width="2.4"/><path d="M10 44 Q26 28 42 41 L54 31 Q52 45 54 58 L42 48 Q26 61 10 44Z" fill="#cfd8e8" stroke="#5d6d8c" stroke-width="2"/><circle cx="19" cy="41" r="3" fill="#22304f"/></svg>' },
+  cog: { name: 'Brass Cog', short: 'Cog',
+    look: 'Eight teeth, one missing friend. Somewhere a great gear is holding its breath.',
+    icon: '<svg viewBox="0 0 64 64"><g fill="#c99b4a" stroke="#6e4a10" stroke-width="2"><path d="M32 6 l4 8 8-3 -1 9 9 1 -5 7 7 5 -8 4 3 8 -9-1 -1 9 -7-5 -5 7 -4-8 -8 3 1-9 -9-1 5-7 -7-5 8-4 -3-8 9 1 1-9 7 5Z"/></g><circle cx="32" cy="32" r="9" fill="#3a2a16"/><circle cx="32" cy="32" r="4.5" fill="#ffd98a"/></svg>' },
+  jar: { name: 'Jar of Fireflies', short: 'Fireflies',
+    look: 'A jar of river fireflies, blinking in turns like a tiny, polite lighthouse crew.',
+    icon: '<svg viewBox="0 0 64 64"><path d="M20 16 h24 M22 16 v34 q0 8 10 8 q10 0 10-8 V16" fill="rgba(190,225,255,.35)" stroke="#7d94b8" stroke-width="2.6"/><rect x="18" y="9" width="28" height="8" rx="3" fill="#8a5a24"/><g fill="#ffe27a"><circle cx="27" cy="34" r="4"/><circle cx="38" cy="44" r="3.4"/><circle cx="35" cy="27" r="2.8"/><circle cx="26" cy="49" r="2.6"/></g></svg>' },
+  key: { name: 'Moon Key', short: 'Moon Key',
+    look: 'A crescent key, warm from Keeper Luo\'s pocket. It hums very slightly, in B-flat.',
+    icon: '<svg viewBox="0 0 64 64"><path d="M44 8 a19 19 0 1 0 12 30 A23 23 0 0 1 44 8Z" fill="#ffd98a" stroke="#8a5a24" stroke-width="2.2"/><path d="M26 40 L12 56 M18 50 l7 2 M23 44 l7 2" stroke="#c99b4a" stroke-width="5" stroke-linecap="round"/></svg>' },
+};
+
+// ---------- state ----------
+const S = {
+  started: false, scene: 0, dawn: false, ended: false,
+  x: 300, face: 1, walkTo: null, pending: null, walkPhase: 0,
+  inv: ['umbrella', 'matches'], selected: null,
+  flags: {}, clicks: 0, t0: 0, look: false, sound: true,
+  hover: null, tabIdx: -1, shake: 0, craneFly: 0, gearSpin: 0, bridgeGlow: 0,
+};
+const has = id => S.inv.includes(id);
+const flag = id => !!S.flags[id];
+function give(id) { if (!has(id)) { S.inv.push(id); renderInv(); chime(); } }
+function take(id) { S.inv = S.inv.filter(i => i !== id); if (S.selected === id) S.selected = null; renderInv(); }
+
+// ---------- dialogue ----------
+let dlgQueue = [], dlgFull = '', dlgShown = 0, dlgTimer = null, dlgAuto = null;
+function say(speaker, text, instant) {
+  dlgQueue.push([speaker, text]);
+  if (dlgQueue.length === 1) nextLine(instant);
+}
+function nextLine(instant) {
+  const cur = dlgQueue[0]; if (!cur) return;
+  $('speaker').textContent = cur[0];
+  dlgFull = cur[1]; dlgShown = instant ? dlgFull.length : 0;
+  $('line').textContent = dlgFull.slice(0, dlgShown);
+  clearInterval(dlgTimer); clearTimeout(dlgAuto);
+  // Lines advance on their own after a reading pause (Space hurries
+  // them); the box never blocks a click meant for the scene.
+  dlgAuto = setTimeout(() => { dlgQueue.shift(); if (dlgQueue.length) nextLine(); },
+    2600 + dlgFull.length * 42);
+  if (!instant) dlgTimer = setInterval(() => {
+    dlgShown = Math.min(dlgFull.length, dlgShown + 2);
+    $('line').textContent = dlgFull.slice(0, dlgShown);
+    if (dlgShown >= dlgFull.length) clearInterval(dlgTimer);
+  }, 16);
+}
+$('dialogue').addEventListener('click', () => {
+  if (dlgShown < dlgFull.length) { dlgShown = dlgFull.length; $('line').textContent = dlgFull; clearInterval(dlgTimer); return; }
+  dlgQueue.shift(); if (dlgQueue.length) nextLine();
+});
+function sayNow(speaker, text) { dlgQueue = [[speaker, text]]; nextLine(); }
+
+// ---------- sound (synthesised, no assets) ----------
+let AC = null;
+function audio() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function tone(f, t, dur, type, vol) {
+  if (!S.sound) return; const ac = audio(); if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type || 'sine'; o.frequency.value = f;
+  g.gain.setValueAtTime(vol || .12, ac.currentTime + t);
+  g.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + t + dur);
+  o.connect(g).connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + dur + .05);
+}
+const clickSnd = () => tone(660, 0, .07, 'triangle', .06);
+const chime = () => { tone(880, 0, .35, 'sine', .1); tone(1318, .09, .45, 'sine', .08); };
+const thock = () => tone(140, 0, .12, 'square', .05);
+const fanfare = () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, i * .16, .5, 'triangle', .11));
+function rustle() {
+  if (!S.sound) return; const ac = audio(); if (!ac) return;
+  const len = ac.sampleRate * .25, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) * .12;
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2400;
+  src.connect(f).connect(ac.destination); src.start();
+}
+
+// ---------- inventory UI ----------
+function renderInv() {
+  const box = $('slots'); box.innerHTML = '';
+  for (let i = 0; i < 8; i++) {
+    const id = S.inv[i], d = document.createElement('div');
+    d.className = 'slot' + (id ? ' filled' : '') + (id && S.selected === id ? ' selected' : '');
+    if (id) {
+      d.innerHTML = ITEMS[id].icon + '<div class="nm">' + ITEMS[id].short + '</div>';
+      d.title = ITEMS[id].name;
+      d.addEventListener('click', ev => { ev.stopPropagation(); clickItem(id); });
+    }
+    box.appendChild(d);
+  }
+  updateVerb();
+}
+function clickItem(id) {
+  audio(); S.clicks++;
+  if (S.selected && S.selected !== id) {
+    const pair = [S.selected, id].sort().join('+');
+    if (pair === 'fish+thread') {
+      take('fish'); take('thread'); give('fishThread'); S.selected = 'fishThread'; renderInv();
+      sayNow('Mei', 'Thread through the ring, fish on a string. Now — who in this town cannot resist a dangling fish?');
+      return;
+    }
+    sayNow('Mei', 'The ' + ITEMS[S.selected].short.toLowerCase() + ' and the ' + ITEMS[id].short.toLowerCase() + ' regard each other politely. Nothing happens.');
+    S.selected = id; renderInv(); clickSnd(); return;
+  }
+  if (S.selected === id) { S.selected = null; renderInv(); sayNow('Mei', ITEMS[id].look); return; }
+  S.selected = id; renderInv(); clickSnd();
+}
+function updateVerb() {
+  const v = $('verb');
+  if (S.selected) v.textContent = 'Use the ' + ITEMS[S.selected].name + ' on…  (click a hotspot, or another item to combine)';
+  else if (S.hover) v.textContent = S.hover.verb + ' ' + S.hover.label;
+  else v.textContent = '';
+}
+
+// ---------- objectives & progress ----------
+const ACTS = ['Act I · The Paper Town', 'Act II · The Clockwork Night Market', 'Act III · The Moon Gate'];
+function objective() {
+  let t = '';
+  if (S.scene === 0) {
+    if (!flag('pole')) t = 'Find a way to reach the <b>kite</b> in the willow';
+    else if (!flag('thread')) t = 'Use the <b>bamboo pole</b> on the kite';
+    else if (!flag('fish')) t = 'Something glints under the <b>cat</b>…';
+    else if (!has('fishThread') && !flag('gateOpen')) t = 'Combine the <b>thread</b> with the <b>silver fish</b>';
+    else if (!flag('gateOpen')) t = 'Dangle the fish for the <b>paper crane</b> at the gate';
+    else t = 'Through the <b>gate</b>, to the night market';
+  } else if (S.scene === 1) {
+    if (!flag('cog')) t = 'Keeper Luo\'s <b>great gear</b> is missing a tooth';
+    else if (!flag('gear')) t = 'Fit the <b>brass cog</b> into the great gear';
+    else if (!flag('jar')) t = 'The lantern wheel lowered a <b>jar</b> — take it';
+    else if (!flag('key')) t = 'Ask <b>Keeper Luo</b> about the Moon Gate';
+    else t = 'Up the <b>stair arch</b> to the Moon Gate';
+  } else {
+    if (!flag('jarIn')) t = 'The great lantern is dark. It needs a <b>living light</b>';
+    else if (!flag('lit')) t = 'One <b>match</b>, Mei. Grandma counted seven.';
+    else if (!flag('gate3')) t = 'The shadow-bridge holds! Open the <b>Moon Gate</b>';
+    else t = 'Cross the <b>shadow-bridge</b>';
+  }
+  $('objective').innerHTML = t;
+  $('actLabel').textContent = ACTS[S.scene];
+  const litCount = (flag('gateOpen') ? 1 : 0) + (flag('gear') ? 1 : 0) + (flag('lit') ? 1 : 0);
+  $('lamps').innerHTML = [0, 1, 2].map(i => '<span class="' + (i < litCount ? 'lit' : '') + '">&#10022;</span>').join('');
+}
+function hint() {
+  const h = [
+    !flag('pole') ? 'Grandma: "A kite in a tree, a pole by a stall. Even the river could solve this one, child."'
+      : !flag('thread') ? 'Grandma: "Select the pole in your satchel, then click the kite. Gently — it is older than you."'
+      : !flag('fish') ? 'Grandma: "Cats sleep on warm tiles and cold silver. Wake Mochi — politely."'
+      : !has('fishThread') && !flag('gateOpen') ? 'Grandma: "Thread plus fish, clicked one upon the other. Then find something with wings and no manners."'
+      : !flag('gateOpen') ? 'Grandma: "The paper crane guards the gate rope. Dangle the fish. Cranes cannot help themselves."'
+      : 'Grandma: "The gate is open. Walk through, and mind the market prices."',
+    !flag('cog') ? 'Grandma: "Look low, where the puddles keep what the market drops. Something brass is shining."'
+      : !flag('gear') ? 'Grandma: "Cog into gear, selected then clicked. Eight teeth, one home."'
+      : !flag('jar') ? 'Grandma: "The wheel brought the fireflies down to you. Take the jar before they unionise."'
+      : !flag('key') ? 'Grandma: "You mended Luo\'s gear. Now ask him nicely about the Moon Gate key."'
+      : 'Grandma: "Up the stair arch, lantern-keeper. The moon is waiting."',
+    !flag('jarIn') ? 'Grandma: "Fireflies first, child. A lantern must have something to say before you light it."'
+      : !flag('lit') ? 'Grandma: "Matches. Great lantern. You have done this every night since you were six."'
+      : !flag('gate3') ? 'Grandma: "The crescent key, the crescent lock. Even the river could solve this one."'
+      : 'Grandma: "Cross, Mei. Shadows hold those who lit the light."',
+  ][S.scene];
+  sayNow('Hint', h); rustle();
+}
+
+// ---------- hotspots ----------
+function hotspots() {
+  if (S.scene === 0) return [
+    { id: 'kite', label: 'Paper Kite in the Willow', verb: 'Look at', x: 120, y: 92, w: 210, h: 190, walkX: 300 },
+    { id: 'stall', label: flag('pole') ? 'Lantern Stall' : 'Bamboo Pole by the Stall', verb: flag('pole') ? 'Look at' : 'Take', x: 330, y: 300, w: 230, h: 250, walkX: 470 },
+    { id: 'cat', label: 'Mochi the Cat', verb: 'Wake', x: 700, y: 250, w: 190, h: 130, walkX: 760 },
+    { id: 'well', label: 'The Listening Well', verb: 'Listen at', x: 565, y: 430, w: 130, h: 140, walkX: 630 },
+    { id: 'crane', label: 'Paper Crane at the Gate', verb: 'Look at', x: 1010, y: 210, w: 150, h: 170, walkX: 1030 },
+    { id: 'gate', label: flag('gateOpen') ? 'Open Gate to the Market' : 'Festival Gate (roped shut)', verb: flag('gateOpen') ? 'Go through' : 'Push', x: 1085, y: 300, w: 175, h: 280, walkX: 1120 },
+    { id: 'river', label: 'The Qingxi River', verb: 'Look at', x: 0, y: 560, w: 420, h: 70, walkX: 240 },
+  ];
+  if (S.scene === 1) return [
+    { id: 'keeper', label: 'Keeper Luo, Clockmender', verb: 'Talk to', x: 180, y: 300, w: 190, h: 280, walkX: 330 },
+    { id: 'puddle', label: flag('cog') ? 'A Puddle Full of Stars' : 'Something Brass in the Puddle', verb: flag('cog') ? 'Look at' : 'Take', x: 420, y: 515, w: 200, h: 112, walkX: 520 },
+    { id: 'gear', label: 'The Great Gear', verb: 'Look at', x: 660, y: 120, w: 330, h: 330, walkX: 800 },
+    { id: 'screen', label: 'Shadow-Puppet Screen', verb: 'Watch', x: 990, y: 280, w: 210, h: 250, walkX: 1040 },
+    { id: 'jarSpot', label: flag('jar') ? 'Lantern Wheel' : 'Jar of Fireflies', verb: flag('jar') ? 'Look at' : 'Take', x: 575, y: 430, w: 130, h: 140, walkX: 620 },
+    { id: 'arch', label: 'Stair Arch to the Moon Gate', verb: 'Climb', x: 40, y: 170, w: 150, h: 300, walkX: 150 },
+  ];
+  return [
+    { id: 'chart', label: 'Star Chart of the River', verb: 'Read', x: 110, y: 250, w: 220, h: 230, walkX: 260 },
+    { id: 'scope', label: 'Brass Telescope', verb: 'Look through', x: 380, y: 260, w: 190, h: 240, walkX: 500 },
+    { id: 'lantern', label: flag('lit') ? 'The Great Lantern, Lit!' : 'The Great Lantern (dark)', verb: 'Look at', x: 640, y: 120, w: 230, h: 330, walkX: 740 },
+    { id: 'bridge', label: flag('lit') ? 'Bridge of Shadows' : 'The Chasm (no bridge)', verb: flag('lit') ? 'Cross' : 'Look at', x: 880, y: 430, w: 240, h: 150, walkX: 900 },
+    { id: 'moongate', label: flag('gate3') ? 'The Moon Gate, Open' : 'The Moon Gate (locked)', verb: flag('gate3') ? 'Go through' : 'Push', x: 1060, y: 170, w: 200, h: 330, walkX: 1080 },
+  ];
+}
+const groundY = () => [592, 600, 596][S.scene];
+
+// ---------- actions ----------
+function act(h) {
+  const use = S.selected;
+  const done = () => { S.selected = null; renderInv(); objective(); };
+  const wrong = line => { sayNow('Mei', line); thock(); done(); };
+  if (S.scene === 0) {
+    if (h.id === 'kite') {
+      if (flag('thread')) return sayNow('Mei', 'The kite is free and already gossiping with the swallows. I kept its red thread.');
+      if (use === 'pole') {
+        S.flags.thread = true; give('thread'); rustle(); done();
+        return say('Mei', 'Easy… easy… There! The kite sighs, slips free — and leaves me its festival-red thread.');
+      }
+      if (use) return wrong('The kite is too high for the ' + ITEMS[use].short.toLowerCase() + '. I need something long.');
+      return sayNow('Mei', 'A swallow kite, tangled in the willow since spring. Its red thread would be useful — if only my arms were longer.');
+    }
+    if (h.id === 'stall') {
+      if (!flag('pole')) {
+        S.flags.pole = true; give('pole'); done();
+        return say('Mei', 'One bamboo lantern-pole, borrowed with intent. Old Fen waves me off: "Bring it back taller, Mei!"');
+      }
+      return sayNow('Mei', 'Lanterns in every colour the river has ever reflected. The festival starts at moonrise — if I do my job.');
+    }
+    if (h.id === 'cat') {
+      if (!flag('fish')) {
+        S.flags.fish = true; give('fish'); tone(980, 0, .2, 'sine', .07); done();
+        say('Mochi', 'Mrrp. (Translation: I was guarding that silver fish for you. Obviously.)');
+        return say('Mei', 'Under Mochi: a silver fish charm, cool as river water. Thank you, guardian.');
+      }
+      return sayNow('Mochi', 'Purr. (Translation: the gate crane owes me money. Dangle something shiny at it.)');
+    }
+    if (h.id === 'well') return sayNow('Mei', 'The well repeats everything in a deeper voice. "…great lantern… great lantern…" Yes, well. I know.');
+    if (h.id === 'river') {
+      if (use === 'umbrella') { done(); return sayNow('Mei', 'I dip the umbrella and the river returns it with a compliment and three drops. Fair trade.'); }
+      return sayNow('Mei', 'The Qingxi carries paper boats, moonlight, and every wish this town has ever folded.');
+    }
+    if (h.id === 'crane') {
+      if (flag('gateOpen')) return sayNow('Mei', 'The crane is still celebrating with the fish. Some guards retire happy.');
+      if (use === 'fishThread') {
+        take('fishThread'); S.flags.gateOpen = true; S.craneFly = 1; fanfare(); done();
+        say('Mei', 'The crane\'s paper eyes go wide. It snatches the fish — and the gate rope — and up it goes!');
+        return say('Mei', 'The festival gate swings open. Paper cranes: nature\'s most bribable lock.');
+      }
+      if (use === 'fish') return wrong('The crane eyes the fish, but it is out of reach. If only the fish could dangle… on a thread, say.');
+      if (use) return wrong('The crane tilts its head at the ' + ITEMS[use].short.toLowerCase() + '. Cranes accept only one currency: dangling fish.');
+      return sayNow('Mei', 'A paper crane the size of a dog guards the gate rope. Grandma folded it. It has her eyebrows.');
+    }
+    if (h.id === 'gate') {
+      if (flag('gateOpen')) return travel(1, 'The night market smells of roasted chestnuts and clock oil. Somewhere, a great gear is holding its breath.');
+      return sayNow('Mei', 'Roped shut, and the rope runs up to the crane. Pushing is not the answer. Bribery might be.');
+    }
+  }
+  if (S.scene === 1) {
+    if (h.id === 'keeper') {
+      if (!flag('gear')) {
+        say('Keeper Luo', 'Mei! Mind the puddles. My great gear lost a tooth at noon and the whole market\'s time is limping.');
+        return say('Mei', 'I\'ll find it, Uncle Luo. Brass things shine. So do I, allegedly.');
+      }
+      if (!flag('key')) {
+        S.flags.key = true; give('key'); done();
+        say('Keeper Luo', 'The wheel turns, the puppets dance, and you — you get the Moon Key. Your grandma said you\'d earn it tonight.');
+        return say('Mei', 'A crescent key, warm from his pocket. It hums very slightly, in B-flat.');
+      }
+      return sayNow('Keeper Luo', 'Up the stair arch, lantern-keeper. And Mei — light it like you mean it.');
+    }
+    if (h.id === 'puddle') {
+      if (!flag('cog')) {
+        S.flags.cog = true; give('cog'); done();
+        return say('Mei', 'In the puddle, among reflected stars: one brass cog, eight teeth, exactly one missing friend.');
+      }
+      return sayNow('Mei', 'The puddle now holds only stars. It seems content with the arrangement.');
+    }
+    if (h.id === 'gear') {
+      if (flag('gear')) return sayNow('Mei', 'The great gear turns like a slow, contented moon. The whole market ticks in time again.');
+      if (use === 'cog') {
+        take('cog'); S.flags.gear = true; S.gearSpin = 1; fanfare(); rustle(); done();
+        say('Mei', 'Eight teeth, one home… CLICK. The great gear exhales and begins to turn!');
+        return say('Keeper Luo', 'Ha! The lantern wheel is coming down — and look what it is carrying, Mei!');
+      }
+      if (use) return wrong('The gear has a tooth-shaped hole. The ' + ITEMS[use].short.toLowerCase() + ' is not tooth-shaped.');
+      return sayNow('Mei', 'The great gear drives the lantern wheel, the puppet screen, and every clock in the market. One tooth is missing.');
+    }
+    if (h.id === 'jarSpot') {
+      if (flag('jar')) return sayNow('Mei', 'The lantern wheel turns above the stalls, patient as a ferris wheel for moths.');
+      if (!flag('gear')) return sayNow('Mei', 'High on the still wheel hangs a jar of fireflies, blinking like a tiny lighthouse crew on break.');
+      S.flags.jar = true; give('jar'); done();
+      return say('Mei', 'A jar of river fireflies, lowered by the wheel itself. Living light — exactly what a dark lantern dreams of.');
+    }
+    if (h.id === 'screen') {
+      if (flag('gear')) return sayNow('Mei', 'The puppets are performing "The Crane Who Took a Bribe". It is, I admit, based on true events.');
+      return sayNow('Mei', 'The shadow-puppet screen is dark. No gear, no play. The puppets wait with professional patience.');
+    }
+    if (h.id === 'arch') {
+      if (!flag('key')) return sayNow('Mei', 'The stair arch climbs to the Moon Gate — locked, crescent-shaped, and smug about it. I need its key first.');
+      return travel(2, 'Above the market the air turns silver. There it stands: the great lantern, dark as a held breath.');
+    }
+  }
+  if (S.scene === 2) {
+    if (h.id === 'chart') return sayNow('Mei', 'The star chart shows the River Constellation — and, in Grandma\'s handwriting: "Light first. Then walk. Never the other way."');
+    if (h.id === 'scope') return sayNow('Mei', 'Through the telescope: the moon, enormous and unbothered, and one paper boat already crossing its reflection.');
+    if (h.id === 'lantern') {
+      if (flag('lit')) return sayNow('Mei', 'The great lantern burns with firefly gold, and its shadow lies across the chasm like a road. My road.');
+      if (use === 'jar' && !flag('jarIn')) {
+        take('jar'); S.flags.jarIn = true; chime(); done();
+        return say('Mei', 'In go the fireflies. The great lantern glows faintly, like a thought forming. Now — one match.');
+      }
+      if (use === 'matches' && !flag('jarIn')) return wrong('Strike a match in an empty lantern and I\'d light nothing but my own eyebrows. It needs living light first — fireflies.');
+      if (use === 'matches' && flag('jarIn')) {
+        S.flags.lit = true; S.bridgeGlow = 1; fanfare(); rustle(); done();
+        say('Mei', 'One match. Seven minus one. The fireflies rise — and the great lantern BLOOMS with light!');
+        return say('Mei', 'Look at its shadow across the chasm… a bridge. A bridge made of darkness, held up by light.');
+      }
+      if (use) return wrong('The great lantern ignores the ' + ITEMS[use].short.toLowerCase() + '. It is waiting for living light, then a flame.');
+      return sayNow('Mei', flag('jarIn')
+        ? 'Fireflies drift inside the great lantern, blinking in turns. One match would wake them all.'
+        : 'The great lantern of Qingxi, taller than Grandma, darker than the well. It needs a living light before any flame.');
+    }
+    if (h.id === 'moongate') {
+      if (flag('gate3')) return finish();
+      if (use === 'key') {
+        if (!flag('lit')) return wrong('The key turns halfway and stops. The Moon Gate opens only for a lantern-keeper who has lit the way. Light first.');
+        S.flags.gate3 = true; chime(); done();
+        return say('Mei', 'The crescent key sings in B-flat, and the Moon Gate swings wide over the shadow-bridge.');
+      }
+      if (use) return wrong('The Moon Gate has one crescent lock and no sense of humour about the ' + ITEMS[use].short.toLowerCase() + '.');
+      return sayNow('Mei', 'The Moon Gate: crescent lock, silver hinges, and beyond it the whole festival waiting to begin.');
+    }
+    if (h.id === 'bridge') {
+      if (!flag('lit')) return sayNow('Mei', 'Below: the river, far and glittering. No bridge — until the great lantern casts one. Light first. Then walk.');
+      if (!flag('gate3')) return sayNow('Mei', 'The shadow-bridge holds my weight like a promise. But the Moon Gate at its end is still locked.');
+      return finish();
+    }
+  }
+  if (use) wrong('Nothing in the tale calls for the ' + ITEMS[use].short.toLowerCase() + ' here.');
+}
+function travel(scene, line) {
+  const fade = $('fade'); fade.style.opacity = 1; rustle();
+  setTimeout(() => {
+    S.scene = scene; S.x = 210; S.face = 1; S.walkTo = null; S.pending = null; S.selected = null;
+    renderInv(); objective(); sayNow('Mei', line);
+    fade.style.opacity = 0;
+  }, 480);
+}
+function finish() {
+  if (S.ended) return;
+  S.ended = true; S.dawn = true; fanfare();
+  const mins = Math.max(1, Math.round((Date.now() - S.t0) / 1000));
+  $('endText').textContent = 'Mei crosses the bridge of shadows as the first festival lanterns rise from the river. ' +
+    'The crane keeps the fish. Mochi keeps the roof. Grandma, somewhere below, pretends she never doubted — ' +
+    'and Qingxi shines until the moon itself asks for a turn.';
+  $('endStats').textContent = 'The tale took ' + S.clicks + ' clicks and ' + mins + ' seconds of moonlight. ' +
+    'Matches remaining: six of seven. Grandma will count.';
+  setTimeout(() => $('endPanel').classList.remove('hidden'), 900);
+  sayNow('Mei', 'Light first. Then walk. Happy festival, Qingxi!');
+  objective();
+}
+
+// ---------- painting helpers (paper-cut style) ----------
+// Deterministic pseudo-random so the paper grain never shimmers.
+function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+function poly(pts, fill, edge) {
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.stroke(); }
+}
+function blob(x, y, r, fill, wobble, seed) {
+  const r2 = rng(seed || 7); ctx.beginPath();
+  for (let a = 0; a <= Math.PI * 2 + .1; a += .42) {
+    const rr = r * (1 + (r2() - .5) * (wobble || .16));
+    const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * .86;
+    a === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+}
+function glow(x, y, r, colour, alpha) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, colour); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.restore();
+}
+function lantern(x, y, s, colour, t, sway) {
+  const dx = Math.sin(t * 1.3 + x * .01) * (sway || 3);
+  ctx.save(); ctx.translate(x + dx, y);
+  glow(0, 0, 52 * s, 'rgba(255,180,80,.85)', .5);
+  ctx.fillStyle = colour; ctx.strokeStyle = 'rgba(90,40,10,.8)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(0, 0, 17 * s, 21 * s, 0, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(120,50,10,.45)';
+  for (const k of [-.62, -.3, 0, .3, .62]) {
+    ctx.beginPath(); ctx.ellipse(k * 17 * s, 0, Math.max(2, 17 * s * (1 - Math.abs(k)) * .55), 21 * s, 0, 0, 7); ctx.stroke();
+  }
+  ctx.fillStyle = '#5a3a16'; ctx.fillRect(-7 * s, -25 * s, 14 * s, 5 * s); ctx.fillRect(-7 * s, 20 * s, 14 * s, 5 * s);
+  ctx.strokeStyle = '#c62f2f'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(0, 25 * s); ctx.lineTo(Math.sin(t * 2 + x) * 4, 40 * s); ctx.stroke();
+  ctx.restore();
+}
+function stars(t, n, seed, ymax) {
+  const r = rng(seed);
+  for (let i = 0; i < n; i++) {
+    const x = r() * W, y = r() * (ymax || 340), s = .7 + r() * 1.9;
+    ctx.globalAlpha = .35 + .65 * Math.abs(Math.sin(t * 1.4 + i * 1.7));
+    ctx.fillStyle = '#fff6da'; ctx.beginPath(); ctx.arc(x, y, s, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function moon(x, y, r) {
+  glow(x, y, r * 3.4, 'rgba(255,236,180,.9)', .55);
+  ctx.fillStyle = '#f7e7bb'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(214,188,130,.55)';
+  for (const [dx, dy, rr] of [[-.3, -.2, .16], [.25, .3, .12], [.05, -.45, .1], [-.5, .35, .09]]) {
+    ctx.beginPath(); ctx.arc(x + dx * r, y + dy * r, rr * r, 0, 7); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255,252,240,.9)'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+}
+function ridge(baseY, amp, colour, seed, snowline) {
+  const r = rng(seed), pts = [[-20, H]];
+  for (let x = -20; x <= W + 40; x += 90) pts.push([x, baseY - r() * amp]);
+  pts.push([W + 20, H]);
+  poly(pts, colour, 'rgba(255,250,235,.75)');
+  if (snowline) { // torn-paper white edge along the crest
+    ctx.strokeStyle = 'rgba(255,252,244,.95)'; ctx.lineWidth = 5; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(pts[1][0], pts[1][1] + 3);
+    for (let i = 2; i < pts.length - 1; i++) ctx.lineTo(pts[i][0], pts[i][1] + 3);
+    ctx.stroke();
+  }
+}
+function house(x, y, w, h, wall, roof, t, seed) {
+  const r = rng(seed);
+  ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(x + w / 2, y + h + 8, w * .58, 11, 0, 0, 7); ctx.fill();
+  poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], wall, 'rgba(255,248,230,.8)');
+  poly([[x - 16, y + 4], [x + w / 2, y - h * .52], [x + w + 16, y + 4], [x + w - 8, y + 12], [x + 8, y + 12]], roof, 'rgba(255,248,230,.85)');
+  ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 2;
+  for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(x + (w / 5) * i, y + 14); ctx.lineTo(x + (w / 5) * i, y + h - 6); ctx.stroke(); }
+  for (let i = 0; i < 3; i++) {
+    const wx = x + 16 + i * (w - 52) / 2, wy = y + h * .3;
+    const lit = r() > .25;
+    ctx.fillStyle = lit ? '#ffca6a' : '#2c3a63';
+    ctx.fillRect(wx, wy, 30, 38);
+    ctx.strokeStyle = '#4a2f14'; ctx.lineWidth = 3; ctx.strokeRect(wx, wy, 30, 38);
+    ctx.beginPath(); ctx.moveTo(wx + 15, wy); ctx.lineTo(wx + 15, wy + 38); ctx.stroke();
+    if (lit) glow(wx + 15, wy + 19, 44, 'rgba(255,190,90,.8)', .4);
+  }
+  ctx.fillStyle = '#4a2f14'; ctx.fillRect(x + w / 2 - 17, y + h - 62, 34, 62);
+  lantern(x + w / 2 + 34, y + h - 78, .72, '#d94f2a', t);
+}
+function paperGrain(t) {
+  const r = rng(4242);
+  ctx.save(); ctx.globalAlpha = .05; ctx.fillStyle = '#fff8e6';
+  for (let i = 0; i < 260; i++) ctx.fillRect(r() * W, r() * H, 2.2, 1.1);
+  ctx.globalAlpha = .045; ctx.fillStyle = '#0a0c28';
+  for (let i = 0; i < 200; i++) ctx.fillRect(r() * W, r() * H, 2.6, 1.2);
+  ctx.restore();
+  const v = ctx.createRadialGradient(W / 2, H / 2, H * .42, W / 2, H / 2, H * .95);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(4,4,20,.42)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+}
+
+// ---------- Act I: the paper town ----------
+function drawScene0(t) {
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#1b2456'); sky.addColorStop(.45, '#3d3a78');
+  sky.addColorStop(.72, '#b45a4e'); sky.addColorStop(1, '#e8915a');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  stars(t, 90, 11, 300);
+  moon(1085, 108, 46);
+  ridge(430, 190, '#2c3468', 21, true);
+  ridge(500, 140, '#232c58', 31, true);
+  // river, lower left, carrying the moon
+  const rv = ctx.createLinearGradient(0, 540, 0, 660);
+  rv.addColorStop(0, '#31457e'); rv.addColorStop(1, '#18224e');
+  poly([[0, 545], [470, 560], [560, 660], [0, 660]], rv, 'rgba(255,248,230,.7)');
+  for (let i = 0; i < 26; i++) {
+    const r = rng(500 + i), y = 562 + r() * 88, len = 18 + r() * 46;
+    const x = 30 + r() * 430 + Math.sin(t * 1.6 + i) * 7;
+    ctx.strokeStyle = i % 4 ? 'rgba(255,214,140,.5)' : 'rgba(190,220,255,.65)';
+    ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y); ctx.stroke();
+  }
+  for (let i = 0; i < 5; i++) { // paper boats with candle wishes
+    const bx = 70 + i * 92 + Math.sin(t * .5 + i * 2) * 9, by = 592 + (i % 3) * 22;
+    poly([[bx - 17, by], [bx + 17, by], [bx + 8, by + 9], [bx - 8, by + 9]], '#f4e3bc', '#8a5a24');
+    poly([[bx, by], [bx, by - 17], [bx + 12, by - 2]], '#fff8e6', '#c9b083');
+    glow(bx, by - 5, 17, 'rgba(255,190,90,.9)', .75);
+  }
+  // ground: a torn-paper street
+  poly([[0, 640], [420, 615], [900, 628], [1280, 610], [1280, 720], [0, 720]], '#3d2c46', 'rgba(255,248,230,.8)');
+  poly([[0, 664], [1280, 640], [1280, 720], [0, 720]], '#2e2138');
+  const r9 = rng(99);
+  ctx.fillStyle = 'rgba(255,220,170,.14)';
+  for (let i = 0; i < 60; i++) { ctx.beginPath(); ctx.ellipse(r9() * W, 632 + r9() * 60, 12 + r9() * 22, 3.4, 0, 0, 7); ctx.fill(); }
+  // houses
+  house(600, 330, 190, 210, '#6b4a63', '#33254e', t, 61);
+  house(830, 360, 165, 180, '#7a5148', '#3c2a52', t, 62);
+  // willow + kite (left)
+  ctx.strokeStyle = '#3a2a1e'; ctx.lineWidth = 17; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(215, 610); ctx.quadraticCurveTo(185, 430, 225, 300); ctx.stroke();
+  ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.moveTo(222, 330); ctx.quadraticCurveTo(140, 260, 95, 215); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(226, 315); ctx.quadraticCurveTo(300, 245, 345, 225); ctx.stroke();
+  for (let i = 0; i < 34; i++) {
+    const r = rng(700 + i), x0 = 70 + r() * 300, sway = Math.sin(t * 1.1 + i) * 9;
+    ctx.strokeStyle = i % 3 ? 'rgba(74,140,92,.85)' : 'rgba(110,180,110,.9)';
+    ctx.lineWidth = 3.4; ctx.beginPath();
+    ctx.moveTo(x0, 205 + r() * 70);
+    ctx.quadraticCurveTo(x0 + sway, 330, x0 + sway * 1.6, 420 + r() * 90); ctx.stroke();
+  }
+  blob(215, 222, 118, 'rgba(40,86,60,.94)', .34, 5);
+  blob(138, 262, 80, 'rgba(54,112,74,.92)', .34, 6);
+  blob(298, 256, 76, 'rgba(36,78,56,.92)', .34, 8);
+  blob(215, 196, 86, 'rgba(66,128,84,.9)', .34, 9);
+  for (let i = 0; i < 40; i++) { // hanging willow strands over the canopy
+    const r = rng(800 + i), x0 = 62 + r() * 310, sway = Math.sin(t * 1.15 + i * 1.3) * 10;
+    ctx.strokeStyle = i % 3 ? 'rgba(96,168,104,.9)' : 'rgba(140,205,130,.95)';
+    ctx.lineWidth = 3.2; ctx.beginPath();
+    ctx.moveTo(x0, 196 + r() * 84);
+    ctx.quadraticCurveTo(x0 + sway, 330, x0 + sway * 1.7, 428 + r() * 96); ctx.stroke();
+  }
+  if (!flag('thread')) { // the tangled swallow kite
+    ctx.save(); ctx.translate(208, 164); ctx.rotate(-.3 + Math.sin(t * 2) * .05); ctx.scale(1.28, 1.28);
+    poly([[-52, 6], [0, -34], [56, 2], [18, 20], [26, 52], [0, 30], [-24, 54], [-16, 18]], '#e8eef7', '#31457e');
+    poly([[-52, 6], [0, -12], [56, 2], [0, 16]], '#c62f2f');
+    ctx.fillStyle = '#22304f'; ctx.beginPath(); ctx.arc(8, -8, 4.4, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#c62f2f'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(0, 34); ctx.quadraticCurveTo(26, 88, 4, 138); ctx.stroke();
+    ctx.restore();
+  } else { // freed kite, small in the sky
+    ctx.save(); ctx.translate(430 + Math.sin(t * .4) * 26, 120 + Math.cos(t * .7) * 12); ctx.rotate(.2);
+    poly([[-26, 3], [0, -17], [28, 1], [0, 14]], '#e8eef7', '#31457e');
+    ctx.strokeStyle = '#c62f2f'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(0, 14); ctx.quadraticCurveTo(12, 44, 2, 70); ctx.stroke();
+    ctx.restore();
+  }
+  // lantern stall + pole
+  poly([[348, 400], [560, 400], [545, 372], [363, 372]], '#8a3b2a', 'rgba(255,248,230,.85)');
+  ctx.fillStyle = '#5a3a22'; ctx.fillRect(362, 400, 12, 150); ctx.fillRect(534, 400, 12, 150);
+  ctx.fillStyle = '#6e4a2a'; ctx.fillRect(356, 500, 196, 16);
+  ctx.fillStyle = '#4c3018'; ctx.fillRect(368, 516, 172, 42);
+  const cols = ['#d94f2a', '#e8a13a', '#c62f6e', '#3f8f7a', '#e8d44d', '#7a5fc0'];
+  for (let i = 0; i < 6; i++) lantern(386 + i * 33, 442 + (i % 2) * 9, .8, cols[i], t + i);
+  lantern(404, 492, .62, '#e8a13a', t); lantern(505, 492, .62, '#c62f6e', t + 2);
+  if (!flag('pole')) {
+    ctx.strokeStyle = '#7fae4c'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(330, 578); ctx.lineTo(408, 392); ctx.stroke();
+    ctx.strokeStyle = '#4c7027'; ctx.lineWidth = 3;
+    for (const k of [.25, .5, .75]) { const px = 330 + 78 * k, py = 578 - 186 * k; ctx.beginPath(); ctx.moveTo(px - 5, py + 4); ctx.lineTo(px + 6, py - 3); ctx.stroke(); }
+    glow(408, 388, 26, 'rgba(255,210,120,.9)', .8);
+  }
+  // listening well
+  ctx.fillStyle = '#5d6478'; ctx.fillRect(578, 505, 104, 66);
+  ctx.strokeStyle = 'rgba(255,248,230,.8)'; ctx.lineWidth = 2.4; ctx.strokeRect(578, 505, 104, 66);
+  ctx.fillStyle = '#454c60';
+  for (let i = 0; i < 4; i++) ctx.fillRect(584 + i * 25, 514 + (i % 2) * 26, 19, 20);
+  poly([[562, 508], [630, 452], [698, 508], [682, 518], [630, 478], [578, 518]], '#33254e', 'rgba(255,248,230,.85)');
+  ctx.strokeStyle = '#3a2a1e'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(584, 570); ctx.lineTo(584, 492); ctx.moveTo(676, 570); ctx.lineTo(676, 492); ctx.stroke();
+  ctx.strokeStyle = '#c9b083'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(630, 486); ctx.lineTo(630, 528); ctx.stroke();
+  ctx.fillStyle = '#8a5a24'; ctx.fillRect(616, 528, 28, 22);
+  glow(630, 520, 30, 'rgba(150,200,255,.8)', .35 + .2 * Math.sin(t * 2));
+  // cat on the roof + silver glint
+  drawCat(782, 318, t, flag('fish'));
+  if (!flag('fish')) {
+    const gx = 742, gy = 336, tw = .6 + .4 * Math.sin(t * 4);
+    glow(gx, gy, 30 * tw, 'rgba(200,225,255,.95)', .8);
+    ctx.strokeStyle = '#eaf4ff'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(gx - 11, gy); ctx.lineTo(gx + 11, gy); ctx.moveTo(gx, gy - 11); ctx.lineTo(gx, gy + 11); ctx.stroke();
+  }
+  // festival gate + paper crane
+  ctx.fillStyle = '#7a2e1e'; ctx.fillRect(1096, 330, 20, 262); ctx.fillRect(1228, 330, 20, 262);
+  poly([[1072, 338], [1172, 288], [1272, 338], [1252, 352], [1172, 316], [1092, 352]], '#33254e', 'rgba(255,248,230,.9)');
+  ctx.fillStyle = '#8a3b2a'; ctx.fillRect(1090, 372, 164, 15);
+  lantern(1122, 412, .85, '#d94f2a', t); lantern(1222, 412, .85, '#e8a13a', t + 1);
+  if (!flag('gateOpen')) {
+    ctx.fillStyle = 'rgba(40,26,52,.92)'; ctx.fillRect(1116, 400, 112, 192);
+    ctx.strokeStyle = '#c9b083'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(1116, 452); ctx.lineTo(1228, 452); ctx.moveTo(1172, 400); ctx.lineTo(1172, 592); ctx.stroke();
+    ctx.strokeStyle = '#a33b1f'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(1116, 486); ctx.quadraticCurveTo(1172, 512, 1228, 486); ctx.stroke();
+  } else {
+    const g = ctx.createLinearGradient(0, 400, 0, 592);
+    g.addColorStop(0, '#f2b25c'); g.addColorStop(1, '#7a3a5e');
+    ctx.fillStyle = g; ctx.fillRect(1116, 400, 112, 192);
+    glow(1172, 500, 130, 'rgba(255,190,90,.9)', .55);
+  }
+  drawCrane(t);
+  // strings of festival lanterns overhead
+  for (const [y0, sag] of [[150, 66], [205, 52]]) {
+    ctx.strokeStyle = 'rgba(20,16,40,.75)'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(330, y0); ctx.quadraticCurveTo(700, y0 + sag * 2, 1080, y0 - 12); ctx.stroke();
+    for (let i = 1; i < 9; i++) {
+      const k = i / 9, x = 330 + 750 * k;
+      const y = (1 - k) * (1 - k) * y0 + 2 * (1 - k) * k * (y0 + sag * 2) + k * k * (y0 - 12);
+      lantern(x, y + 26, .66, cols[i % cols.length], t + i * 1.3, 4);
+    }
+  }
+}
+function drawCat(x, y, t, awake) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = '#2c2c44'; ctx.strokeStyle = 'rgba(255,248,230,.85)'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.ellipse(0, 0, 44, 22, 0, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(38, -14, 19, 0, 7); ctx.fill(); ctx.stroke();
+  poly([[26, -28], [30, -46], [40, -31]], '#2c2c44', 'rgba(255,248,230,.85)');
+  poly([[42, -31], [52, -45], [55, -27]], '#2c2c44', 'rgba(255,248,230,.85)');
+  ctx.strokeStyle = '#2c2c44'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-40, 4);
+  ctx.quadraticCurveTo(-70, -6 + Math.sin(t * 1.8) * 7, -62, -34 + Math.sin(t * 1.8 + 1) * 8); ctx.stroke();
+  ctx.fillStyle = '#ffd98a';
+  if (awake) { ctx.beginPath(); ctx.arc(33, -16, 3.2, 0, 7); ctx.arc(46, -16, 3.2, 0, 7); ctx.fill(); }
+  else { ctx.strokeStyle = '#ffd98a'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(29, -15); ctx.quadraticCurveTo(33, -11, 37, -15);
+    ctx.moveTo(42, -15); ctx.quadraticCurveTo(46, -11, 50, -15); ctx.stroke(); }
+  ctx.fillStyle = '#e88aa0'; ctx.beginPath(); ctx.arc(41, -8, 2.6, 0, 7); ctx.fill();
+  if (!awake) { ctx.fillStyle = 'rgba(255,246,218,.9)'; ctx.font = 'italic 17px Georgia';
+    ctx.fillText('z', 58, -38 + Math.sin(t * 1.6) * 4); ctx.font = 'italic 23px Georgia';
+    ctx.fillText('z', 72, -56 + Math.sin(t * 1.6 + 1) * 5); }
+  ctx.restore();
+}
+function drawCrane(t) {
+  const fly = S.craneFly > 0 ? Math.min(1, S.craneFly) : 0;
+  const x = 1078 + fly * 150 + Math.sin(t * 1.4) * 4;
+  const y = 300 - fly * 190 + Math.sin(t * 2.1) * 6;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-.12 - fly * .3);
+  const flap = Math.sin(t * (fly ? 9 : 2.2)) * (fly ? 24 : 6);
+  // origami crane in profile: two swept wings, a folded body, a long neck
+  poly([[-6, 6], [-64, -52 - flap], [-18, 22]], '#e9e0c8', '#8a7a52');           // far wing
+  poly([[-52, 16], [34, -4], [52, 14], [-16, 30]], '#fffaf0', '#8a7a52');        // body
+  poly([[2, 2], [-26, -74 - flap], [36, 8]], '#fffdf6', '#8a7a52');              // near wing
+  poly([[30, -2], [66, -34], [78, -28], [48, 10]], '#fffaf0', '#8a7a52');        // neck
+  ctx.fillStyle = '#fffaf0'; ctx.strokeStyle = '#8a7a52'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(74, -31, 10, 0, 7); ctx.fill(); ctx.stroke();          // head
+  poly([[82, -34], [112, -27], [82, -23]], '#e8a13a', '#8a5a24');                // beak
+  ctx.fillStyle = '#c62f2f'; ctx.beginPath(); ctx.arc(70, -39, 5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#22304f'; ctx.beginPath(); ctx.arc(77, -32, 2.8, 0, 7); ctx.fill();
+  poly([[-48, 14], [-92, 34], [-30, 30]], '#f2ecdc', '#8a7a52');                 // tail
+  ctx.strokeStyle = '#8a7a52'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-6, 28); ctx.lineTo(-16, 52); ctx.moveTo(10, 27); ctx.lineTo(4, 52); ctx.stroke();
+  if (fly > 0) { // the bribe, dangling
+    ctx.strokeStyle = '#c62f2f'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(104, -22); ctx.lineTo(104, 14); ctx.stroke();
+    poly([[88, 26], [106, 12], [122, 24], [132, 16], [130, 34], [108, 38]], '#cfd8e8', '#5d6d8c');
+  }
+  ctx.restore();
+}
+
+// ---------- Act II: the clockwork night market ----------
+function gearPath(x, y, r, teeth, rot) {
+  ctx.beginPath();
+  for (let i = 0; i < teeth; i++) {
+    const a = rot + (i / teeth) * Math.PI * 2, step = Math.PI * 2 / teeth;
+    const pts = [[a, r * .86], [a + step * .28, r * .86], [a + step * .38, r], [a + step * .62, r], [a + step * .72, r * .86]];
+    for (const [ang, rr] of pts) {
+      const px = x + Math.cos(ang) * rr, py = y + Math.sin(ang) * rr;
+      (i === 0 && ang === a) ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+  }
+  ctx.closePath();
+}
+function drawScene1(t) {
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#140f38'); sky.addColorStop(.55, '#33204e'); sky.addColorStop(1, '#5e2a4a');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  stars(t, 70, 41, 260);
+  moon(150, 96, 34);
+  ridge(470, 150, '#241a44', 51, true);
+  // rooftops silhouette with lit windows
+  for (let i = 0; i < 7; i++) {
+    const x = i * 190 - 30, hgt = 120 + (i % 3) * 46;
+    poly([[x, 560], [x, 560 - hgt], [x + 85, 560 - hgt - 52], [x + 170, 560 - hgt], [x + 170, 560]], '#1d1538', 'rgba(255,248,230,.5)');
+    const r = rng(900 + i);
+    for (let k = 0; k < 5; k++) {
+      ctx.fillStyle = r() > .4 ? 'rgba(255,202,106,.9)' : 'rgba(60,70,120,.8)';
+      ctx.fillRect(x + 22 + r() * 118, 560 - hgt + 26 + r() * (hgt - 60), 13, 17);
+    }
+  }
+  poly([[0, 622], [1280, 600], [1280, 720], [0, 720]], '#2c1e3e', 'rgba(255,248,230,.8)');
+  poly([[0, 656], [1280, 638], [1280, 720], [0, 720]], '#211630');
+  const r9 = rng(77); ctx.fillStyle = 'rgba(255,220,170,.12)';
+  for (let i = 0; i < 46; i++) { ctx.beginPath(); ctx.ellipse(r9() * W, 626 + r9() * 58, 13 + r9() * 24, 3.4, 0, 0, 7); ctx.fill(); }
+  // stair arch (left)
+  ctx.fillStyle = '#4a2f4e'; ctx.fillRect(52, 300, 26, 322); ctx.fillRect(168, 300, 26, 322);
+  poly([[30, 308], [123, 238], [216, 308], [194, 324], [123, 272], [52, 324]], '#33254e', 'rgba(255,248,230,.9)');
+  lantern(123, 356, .9, '#e8a13a', t);
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = i % 2 ? '#5d4060' : '#4a2f4e';
+    ctx.fillRect(84 + i * 4, 596 - i * 34, 84 - i * 8, 15);
+  }
+  glow(123, 470, 120, 'rgba(255,190,90,.75)', .4);
+  // Keeper Luo's stall + the keeper himself
+  poly([[228, 392], [452, 392], [434, 360], [246, 360]], '#3f6e5e', 'rgba(255,248,230,.85)');
+  ctx.fillStyle = '#5a3a22'; ctx.fillRect(244, 392, 11, 168); ctx.fillRect(426, 392, 11, 168);
+  ctx.fillStyle = '#6e4a2a'; ctx.fillRect(238, 512, 204, 15);
+  ctx.fillStyle = '#4c3018'; ctx.fillRect(250, 527, 180, 48);
+  for (let i = 0; i < 4; i++) { // little clocks for sale
+    const cx = 278 + i * 46, cy = 478;
+    ctx.fillStyle = '#f4e3bc'; ctx.beginPath(); ctx.arc(cx, cy, 19, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#8a5a24'; ctx.lineWidth = 3.4; ctx.stroke();
+    ctx.strokeStyle = '#3a2a16'; ctx.lineWidth = 2.6;
+    const ha = t * (flag('gear') ? .8 : .06) + i * 1.7;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ha) * 11, cy + Math.sin(ha) * 11);
+    ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ha * 6) * 15, cy + Math.sin(ha * 6) * 15); ctx.stroke();
+  }
+  lantern(268, 428, .7, '#3f8f7a', t); lantern(414, 428, .7, '#e8a13a', t + 2);
+  drawKeeper(340, 600, t);
+  // puddle with the cog
+  ctx.fillStyle = 'rgba(90,130,200,.5)';
+  ctx.beginPath(); ctx.ellipse(522, 618, 104, 24, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(220,238,255,.75)'; ctx.lineWidth = 2.2; ctx.stroke();
+  for (let i = 0; i < 9; i++) {
+    const r = rng(1200 + i);
+    ctx.fillStyle = 'rgba(255,246,218,' + (.4 + .5 * Math.abs(Math.sin(t * 2 + i))) + ')';
+    ctx.beginPath(); ctx.arc(452 + r() * 140, 606 + r() * 22, 1.8, 0, 7); ctx.fill();
+  }
+  if (!flag('cog')) {
+    const tw = .65 + .35 * Math.sin(t * 4.4);
+    glow(522, 612, 44 * tw, 'rgba(255,210,120,.95)', .85);
+    ctx.save(); ctx.translate(522, 612); ctx.rotate(.5);
+    gearPath(0, 0, 21, 8, 0); ctx.fillStyle = '#c99b4a'; ctx.fill();
+    ctx.strokeStyle = '#6e4a10'; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.fillStyle = '#2c1e3e'; ctx.beginPath(); ctx.arc(0, 0, 7, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  // the great gear + lantern wheel
+  const gx = 822, gy = 288, gr = 158;
+  const rot = flag('gear') ? t * .22 : Math.sin(t * .8) * .012;
+  glow(gx, gy, 250, 'rgba(255,190,90,.7)', flag('gear') ? .5 : .26);
+  gearPath(gx, gy, gr, 14, rot);
+  ctx.fillStyle = '#8a5a24'; ctx.fill(); ctx.strokeStyle = '#f0d9a0'; ctx.lineWidth = 3; ctx.stroke();
+  gearPath(gx, gy, gr * .8, 14, rot + .1);
+  ctx.fillStyle = '#6e451c'; ctx.fill(); ctx.strokeStyle = 'rgba(240,217,160,.6)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#33204e'; ctx.beginPath(); ctx.arc(gx, gy, gr * .58, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#c99b4a'; ctx.lineWidth = 5; ctx.stroke();
+  for (let i = 0; i < 6; i++) { // spokes + hanging lanterns on the wheel
+    const a = rot * 1.6 + i * Math.PI / 3;
+    const px = gx + Math.cos(a) * gr * .58, py = gy + Math.sin(a) * gr * .58;
+    ctx.strokeStyle = '#c99b4a'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(px, py); ctx.stroke();
+    lantern(px, py + 34, .78, ['#d94f2a', '#e8a13a', '#c62f6e', '#3f8f7a', '#e8d44d', '#7a5fc0'][i], t + i);
+  }
+  ctx.fillStyle = '#f4e3bc'; ctx.beginPath(); ctx.arc(gx, gy, 30, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#8a5a24'; ctx.lineWidth = 4; ctx.stroke();
+  ctx.strokeStyle = '#3a2a16'; ctx.lineWidth = 3.4;
+  const ma = flag('gear') ? t * .9 : 2.2;
+  ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + Math.cos(ma) * 21, gy + Math.sin(ma) * 21);
+  ctx.moveTo(gx, gy); ctx.lineTo(gx + Math.cos(ma / 6 - 1) * 15, gy + Math.sin(ma / 6 - 1) * 15); ctx.stroke();
+  if (!flag('gear')) { // the missing tooth, outlined in hope
+    const a = rot + Math.PI * .78;
+    ctx.save(); ctx.translate(gx + Math.cos(a) * gr * .93, gy + Math.sin(a) * gr * .93); ctx.rotate(a);
+    ctx.setLineDash([6, 5]); ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 3;
+    ctx.strokeRect(-17, -17, 34, 34); ctx.restore(); ctx.setLineDash([]);
+  }
+  ctx.fillStyle = '#4a2f4e'; ctx.fillRect(gx - 13, gy + gr - 6, 26, 176); // support post
+  // firefly jar, lowered once the gear turns
+  if (!flag('jar')) {
+    const jy = flag('gear') ? 516 : 222 + Math.sin(t * 1.3) * 5;
+    ctx.strokeStyle = 'rgba(240,217,160,.8)'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(gx - 202, 128); ctx.lineTo(gx - 202, jy - 40); ctx.stroke();
+    drawJar(gx - 202, jy, 1.15, t);
+  }
+  // shadow-puppet screen
+  ctx.fillStyle = '#5a3a22'; ctx.fillRect(1006, 540, 12, 84); ctx.fillRect(1180, 540, 12, 84);
+  const scr = ctx.createLinearGradient(0, 320, 0, 545);
+  if (flag('gear')) { scr.addColorStop(0, '#f7ddab'); scr.addColorStop(1, '#e8a95e'); }
+  else { scr.addColorStop(0, '#8d7d63'); scr.addColorStop(1, '#6b5c46'); }
+  ctx.fillStyle = scr; ctx.fillRect(1000, 318, 198, 228);
+  ctx.strokeStyle = '#8a5a24'; ctx.lineWidth = 6; ctx.strokeRect(1000, 318, 198, 228);
+  if (flag('gear')) {
+    glow(1099, 432, 170, 'rgba(255,200,110,.9)', .5);
+    ctx.fillStyle = 'rgba(46,26,16,.92)';
+    const bob = Math.sin(t * 2.4) * 7;
+    poly([[1040, 470 + bob], [1096, 408 + bob], [1128, 452 + bob], [1088, 478 + bob]], 'rgba(46,26,16,.92)');
+    poly([[1088, 420 + bob], [1156, 372 + bob], [1112, 446 + bob]], 'rgba(46,26,16,.92)');
+    ctx.beginPath(); ctx.arc(1140, 402 + bob, 15, 0, 7); ctx.fill();
+    poly([[1152, 398 + bob], [1184, 406 + bob], [1152, 414 + bob]], 'rgba(46,26,16,.92)');
+    ctx.strokeStyle = 'rgba(46,26,16,.8)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(1070, 478 + bob); ctx.lineTo(1052, 540); ctx.moveTo(1110, 470 + bob); ctx.lineTo(1130, 540); ctx.stroke();
+    ctx.font = 'italic 16px Georgia'; ctx.fillStyle = 'rgba(74,44,18,.95)';
+    ctx.fillText('“The Crane Who Took a Bribe”', 1012, 306);
+  } else {
+    // painted backdrop waiting for its light: hills, a moon, a crane at rest
+    ctx.fillStyle = 'rgba(255,240,200,.5)'; ctx.beginPath(); ctx.arc(1146, 366, 24, 0, 7); ctx.fill();
+    poly([[1000, 546], [1064, 452], [1128, 546]], 'rgba(70,52,40,.75)');
+    poly([[1090, 546], [1160, 468], [1198, 546]], 'rgba(56,40,32,.8)');
+    ctx.fillStyle = 'rgba(46,32,24,.85)';
+    poly([[1046, 486], [1098, 440], [1126, 478], [1088, 498]], 'rgba(46,32,24,.85)');
+    ctx.beginPath(); ctx.arc(1128, 452, 12, 0, 7); ctx.fill();
+    poly([[1138, 448], [1166, 456], [1138, 462]], 'rgba(46,32,24,.85)');
+    ctx.font = 'italic 17px Georgia'; ctx.fillStyle = 'rgba(40,30,20,.9)';
+    ctx.fillText('tonight: a play,', 1022, 352); ctx.fillText('if time permits…', 1022, 378);
+  }
+  // market bunting
+  const cols = ['#d94f2a', '#e8a13a', '#c62f6e', '#3f8f7a', '#e8d44d'];
+  for (let i = 0; i < 16; i++) {
+    const k = i / 15, x = 210 + 800 * k, y = 118 + Math.sin(k * Math.PI) * 52;
+    poly([[x, y], [x + 30, y + 3], [x + 15, y + 34 + Math.sin(t * 2 + i) * 3]], cols[i % 5], 'rgba(255,248,230,.7)');
+  }
+}
+function drawKeeper(x, ground, t) {
+  ctx.save(); ctx.translate(x, ground);
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 4, 40, 9, 0, 0, 7); ctx.fill();
+  poly([[-26, 0], [-19, -104], [19, -104], [27, 0]], '#3f6e5e', 'rgba(255,248,230,.85)'); // coat
+  poly([[-19, -104], [0, -66], [19, -104]], '#2c4f43');
+  ctx.strokeStyle = '#2c4f43'; ctx.lineWidth = 11; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-20, -96); ctx.quadraticCurveTo(-42, -60, -34, -30 + Math.sin(t * 1.6) * 3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(20, -96); ctx.quadraticCurveTo(44, -66, 38, -40 + Math.cos(t * 1.6) * 3); ctx.stroke();
+  ctx.fillStyle = '#e8b98a'; ctx.beginPath(); ctx.arc(0, -128, 24, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,248,230,.85)'; ctx.lineWidth = 2.2; ctx.stroke();
+  poly([[-27, -140], [27, -140], [16, -168], [-16, -168]], '#33254e', 'rgba(255,248,230,.85)'); // hat
+  ctx.fillStyle = '#f4e3bc'; ctx.beginPath(); ctx.arc(0, -154, 10, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#3a2a16'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, -154); ctx.lineTo(0, -161); ctx.moveTo(0, -154); ctx.lineTo(6, -151); ctx.stroke();
+  ctx.fillStyle = '#e8e2d4'; // beard
+  poly([[-15, -114], [15, -114], [8, -76], [0, -68], [-8, -76]], '#e8e2d4');
+  ctx.fillStyle = '#22304f';
+  ctx.beginPath(); ctx.arc(-8, -130, 2.8, 0, 7); ctx.arc(8, -130, 2.8, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#e8e2d4'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-14, -138); ctx.lineTo(-3, -136); ctx.moveTo(14, -138); ctx.lineTo(3, -136); ctx.stroke();
+  ctx.restore();
+}
+function drawJar(x, y, s, t) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  glow(0, 6, 62, 'rgba(255,226,122,.95)', .75);
+  ctx.fillStyle = 'rgba(190,225,255,.30)'; ctx.strokeStyle = '#a9c2de'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-21, -26); ctx.lineTo(21, -26); ctx.lineTo(25, 26);
+  ctx.quadraticCurveTo(25, 38, 12, 38); ctx.lineTo(-12, 38); ctx.quadraticCurveTo(-25, 38, -25, 26);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#8a5a24'; ctx.fillRect(-23, -38, 46, 12);
+  for (let i = 0; i < 7; i++) {
+    const r = rng(300 + i);
+    const fx = -14 + r() * 28 + Math.sin(t * 1.7 + i * 2.1) * 5;
+    const fy = -14 + r() * 40 + Math.cos(t * 1.3 + i * 1.6) * 5;
+    ctx.globalAlpha = .35 + .65 * Math.abs(Math.sin(t * 2.2 + i * 1.9));
+    ctx.fillStyle = '#ffe27a'; ctx.beginPath(); ctx.arc(fx, fy, 3.6, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1; ctx.restore();
+}
+
+// ---------- Act III: the Moon Gate ----------
+function drawScene2(t) {
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  if (S.dawn) { sky.addColorStop(0, '#3a4a8e'); sky.addColorStop(.5, '#c96a5e'); sky.addColorStop(1, '#f2b25c'); }
+  else { sky.addColorStop(0, '#0d1238'); sky.addColorStop(.6, '#27306b'); sky.addColorStop(1, '#4a3a72'); }
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  if (!S.dawn) stars(t, 150, 71, 430);
+  moon(1148, 118, 62);
+  ridge(520, 210, S.dawn ? '#4a3a5e' : '#1e2652', 81, true);
+  ridge(590, 130, S.dawn ? '#3a2c4c' : '#171e42', 91, true);
+  // river far below, in the chasm
+  const rv = ctx.createLinearGradient(0, 600, 0, 720);
+  rv.addColorStop(0, '#31457e'); rv.addColorStop(1, '#101838');
+  poly([[820, 640], [1280, 615], [1280, 720], [760, 720]], rv, 'rgba(255,248,230,.65)');
+  for (let i = 0; i < 18; i++) {
+    const r = rng(1500 + i), y = 640 + r() * 62, x = 850 + r() * 390 + Math.sin(t * 1.5 + i) * 8;
+    ctx.strokeStyle = i % 3 ? 'rgba(255,214,140,.55)' : 'rgba(190,220,255,.7)';
+    ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 22 + r() * 40, y); ctx.stroke();
+  }
+  // rooftop terrace (left) and gate rock (right), chasm between
+  poly([[0, 596], [880, 584], [905, 720], [0, 720]], '#33254e', 'rgba(255,248,230,.85)');
+  poly([[0, 640], [880, 630], [905, 720], [0, 720]], '#271b3e');
+  poly([[1046, 596], [1280, 584], [1280, 720], [1020, 720]], '#33254e', 'rgba(255,248,230,.85)');
+  const r9 = rng(55); ctx.fillStyle = 'rgba(255,220,170,.13)';
+  for (let i = 0; i < 40; i++) { ctx.beginPath(); ctx.ellipse(r9() * 860, 600 + r9() * 52, 12 + r9() * 22, 3.4, 0, 0, 7); ctx.fill(); }
+  // star chart board
+  ctx.fillStyle = '#5a3a22'; ctx.fillRect(150, 470, 12, 124); ctx.fillRect(288, 470, 12, 124);
+  ctx.fillStyle = '#1b2456'; ctx.fillRect(122, 272, 206, 208);
+  ctx.strokeStyle = '#c99b4a'; ctx.lineWidth = 6; ctx.strokeRect(122, 272, 206, 208);
+  const pts = [[152, 420], [190, 372], [176, 322], [228, 346], [262, 300], [300, 336]];
+  ctx.strokeStyle = 'rgba(255,226,150,.85)'; ctx.lineWidth = 2.4; ctx.setLineDash([6, 5]);
+  ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.setLineDash([]);
+  for (const [px, py] of pts) {
+    glow(px, py, 18, 'rgba(255,226,150,.95)', .8);
+    ctx.fillStyle = '#ffe9a8'; ctx.beginPath(); ctx.arc(px, py, 4.6, 0, 7); ctx.fill();
+  }
+  const r7 = rng(313);
+  ctx.fillStyle = 'rgba(255,246,218,.8)';
+  for (let i = 0; i < 34; i++) { ctx.beginPath(); ctx.arc(132 + r7() * 186, 282 + r7() * 188, 1.5, 0, 7); ctx.fill(); }
+  ctx.font = 'italic 16px Georgia'; ctx.fillStyle = '#f2d492';
+  ctx.fillText('the River Constellation', 146, 462);
+  // brass telescope
+  ctx.save(); ctx.translate(468, 470); ctx.rotate(-.62);
+  const tg = ctx.createLinearGradient(0, -20, 0, 20);
+  tg.addColorStop(0, '#e8c476'); tg.addColorStop(.5, '#a87c34'); tg.addColorStop(1, '#6e4a10');
+  ctx.fillStyle = tg; ctx.fillRect(-96, -17, 196, 34);
+  ctx.fillStyle = '#8a5a24'; ctx.fillRect(78, -22, 26, 44); ctx.fillRect(-112, -12, 18, 24);
+  ctx.strokeStyle = 'rgba(255,248,230,.8)'; ctx.lineWidth = 2.2; ctx.strokeRect(-96, -17, 196, 34);
+  ctx.restore();
+  ctx.strokeStyle = '#4a2f14'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(468, 486); ctx.lineTo(420, 596); ctx.moveTo(468, 486); ctx.lineTo(516, 596);
+  ctx.moveTo(468, 486); ctx.lineTo(468, 596); ctx.stroke();
+  glow(560, 392, 40, 'rgba(190,220,255,.8)', .4);
+  // the great lantern on its tower
+  const lx = 752, ly = 300;
+  ctx.fillStyle = '#4a2f4e'; ctx.fillRect(lx - 16, 452, 32, 142);
+  poly([[lx - 74, 470], [lx + 74, 470], [lx + 52, 440], [lx - 52, 440]], '#33254e', 'rgba(255,248,230,.85)');
+  if (flag('lit')) glow(lx, ly, 330, 'rgba(255,196,96,.95)', .85);
+  else if (flag('jarIn')) glow(lx, ly, 180, 'rgba(255,226,122,.9)', .5);
+  ctx.save(); ctx.translate(lx, ly);
+  const lg = ctx.createRadialGradient(-30, -50, 10, 0, 0, 165);
+  if (flag('lit')) { lg.addColorStop(0, '#fff3c4'); lg.addColorStop(.55, '#ffb45e'); lg.addColorStop(1, '#c65a1e'); }
+  else if (flag('jarIn')) { lg.addColorStop(0, '#8d7d4e'); lg.addColorStop(1, '#4c4028'); }
+  else { lg.addColorStop(0, '#3d4468'); lg.addColorStop(1, '#1d2347'); }
+  ctx.fillStyle = lg; ctx.strokeStyle = 'rgba(255,248,230,.9)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(0, 0, 112, 140, 0, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = flag('lit') ? 'rgba(140,60,14,.55)' : 'rgba(200,210,240,.35)'; ctx.lineWidth = 3;
+  for (const k of [-.78, -.52, -.26, 0, .26, .52, .78]) {
+    ctx.beginPath();
+    ctx.ellipse(k * 112, 0, Math.max(4, 112 * (1 - Math.abs(k)) * .52), 140, 0, 0, 7); ctx.stroke();
+  }
+  for (const yy of [-92, -46, 0, 46, 92]) {
+    ctx.beginPath(); ctx.ellipse(0, yy, 112 * Math.sqrt(1 - (yy / 140) * (yy / 140)), 13, 0, 0, Math.PI); ctx.stroke();
+  }
+  ctx.fillStyle = '#5a3a16'; ctx.fillRect(-42, -162, 84, 24); ctx.fillRect(-42, 138, 84, 24);
+  poly([[-58, -162], [0, -208], [58, -162]], '#33254e', 'rgba(255,248,230,.9)');
+  ctx.strokeStyle = '#c62f2f'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(0, 162); ctx.quadraticCurveTo(Math.sin(t * 2) * 9, 196, Math.sin(t * 2 + 1) * 13, 228); ctx.stroke();
+  ctx.fillStyle = flag('lit') ? '#7a2e0c' : 'rgba(240,230,200,.75)';
+  ctx.font = 'bold 64px Georgia'; ctx.textAlign = 'center';
+  ctx.fillText('灯', 0, 24); ctx.textAlign = 'left';
+  if (flag('jarIn') && !flag('lit')) {
+    for (let i = 0; i < 12; i++) {
+      const r = rng(400 + i);
+      ctx.globalAlpha = .3 + .7 * Math.abs(Math.sin(t * 2.4 + i * 1.8));
+      ctx.fillStyle = '#ffe27a';
+      ctx.beginPath(); ctx.arc(-70 + r() * 140 + Math.sin(t + i) * 8, -90 + r() * 180, 4, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+  // shadow-bridge: darkness cast by light, walkable
+  if (flag('lit')) {
+    const bp = Math.min(1, S.bridgeGlow);
+    ctx.save(); ctx.globalAlpha = .35 + .65 * bp;
+    poly([[858, 592], [1062, 588], [1078, 618], [846, 624]], 'rgba(12,10,34,.94)', 'rgba(255,214,140,.95)');
+    for (let i = 0; i < 7; i++) {
+      const x = 876 + i * 28;
+      ctx.strokeStyle = 'rgba(255,214,140,.55)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x, 594); ctx.lineTo(x - 4, 620); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255,214,140,.8)'; ctx.lineWidth = 3.4;
+    ctx.beginPath(); ctx.moveTo(852, 560); ctx.quadraticCurveTo(960, 536, 1070, 556); ctx.stroke();
+    for (let i = 0; i < 6; i++) {
+      const x = 866 + i * 40;
+      ctx.beginPath(); ctx.moveTo(x, 592); ctx.lineTo(x, 556 - Math.sin(i / 5 * Math.PI) * 12); ctx.stroke();
+    }
+    ctx.restore();
+    for (let i = 0; i < 16; i++) { // fireflies escort
+      const r = rng(2000 + i);
+      ctx.globalAlpha = .3 + .7 * Math.abs(Math.sin(t * 2.6 + i * 2.2));
+      ctx.fillStyle = '#ffe27a';
+      ctx.beginPath(); ctx.arc(840 + r() * 260 + Math.sin(t * 1.4 + i) * 12, 500 + r() * 90, 3.2, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  // the Moon Gate
+  ctx.fillStyle = '#e8e2d4'; ctx.fillRect(1086, 300, 24, 296); ctx.fillRect(1232, 300, 24, 296);
+  ctx.strokeStyle = 'rgba(120,110,90,.8)'; ctx.lineWidth = 2.2;
+  ctx.strokeRect(1086, 300, 24, 296); ctx.strokeRect(1232, 300, 24, 296);
+  poly([[1058, 308], [1171, 232], [1284, 308], [1260, 326], [1171, 264], [1082, 326]], '#8a3b2a', 'rgba(255,248,230,.95)');
+  ctx.fillStyle = '#c99b4a'; ctx.beginPath(); ctx.arc(1171, 272, 17, 0, 7); ctx.fill();
+  ctx.fillStyle = '#27306b'; ctx.beginPath(); ctx.arc(1180, 266, 14, 0, 7); ctx.fill();
+  lantern(1098, 356, .8, '#d94f2a', t); lantern(1244, 356, .8, '#d94f2a', t + 1.4);
+  if (!flag('gate3')) {
+    ctx.fillStyle = 'rgba(30,34,72,.95)'; ctx.fillRect(1110, 326, 122, 270);
+    ctx.strokeStyle = 'rgba(201,155,74,.75)'; ctx.lineWidth = 3;
+    for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(1110 + i * 30, 326); ctx.lineTo(1110 + i * 30, 596); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(1110, 420); ctx.lineTo(1232, 420); ctx.moveTo(1110, 512); ctx.lineTo(1232, 512); ctx.stroke();
+    glow(1171, 462, 56, 'rgba(255,217,138,.9)', .65);
+    ctx.fillStyle = '#ffd98a'; ctx.beginPath(); ctx.arc(1171, 462, 21, 0, 7); ctx.fill();
+    ctx.fillStyle = '#1b2456'; ctx.beginPath(); ctx.arc(1181, 455, 17, 0, 7); ctx.fill();
+  } else {
+    const g = ctx.createLinearGradient(0, 326, 0, 596);
+    g.addColorStop(0, '#ffe9a8'); g.addColorStop(1, '#e8915a');
+    ctx.fillStyle = g; ctx.fillRect(1110, 326, 122, 270);
+    glow(1171, 470, 170, 'rgba(255,220,150,.95)', .8);
+    for (let i = 0; i < 7; i++) lantern(1128 + (i % 3) * 44, 380 + Math.floor(i / 3) * 74, .55, ['#d94f2a', '#e8a13a', '#c62f6e'][i % 3], t + i);
+  }
+  if (S.dawn) { // rising festival lanterns
+    for (let i = 0; i < 22; i++) {
+      const r = rng(3000 + i);
+      const x = 60 + r() * 1160, y = 560 - ((t * 14 + r() * 560) % 560);
+      lantern(x, y, .5 + r() * .5, ['#d94f2a', '#e8a13a', '#c62f6e', '#e8d44d'][i % 4], t + i, 6);
+    }
+  }
+}
+
+// ---------- Mei, apprentice lantern-keeper ----------
+function drawMei(t) {
+  const walking = S.walkTo !== null;
+  const bob = walking ? Math.abs(Math.sin(S.walkPhase)) * 5 : Math.sin(t * 2) * 1.6;
+  const x = S.x, y = groundY() - bob;
+  ctx.save(); ctx.translate(x, y); ctx.scale(S.face, 1);
+  ctx.fillStyle = 'rgba(0,0,0,.4)';
+  ctx.beginPath(); ctx.ellipse(0, bob + 5, 36, 9, 0, 0, 7); ctx.fill();
+  // legs with walking swing
+  const swing = walking ? Math.sin(S.walkPhase) * 17 : 5;
+  ctx.strokeStyle = '#3a2c4e'; ctx.lineWidth = 11; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-4, -52); ctx.lineTo(-6 + swing, -4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(6, -52); ctx.lineTo(8 - swing, -4); ctx.stroke();
+  ctx.fillStyle = '#8a2e1e'; // shoes
+  ctx.beginPath(); ctx.ellipse(-4 + swing, -3, 11, 5.5, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(10 - swing, -3, 11, 5.5, 0, 0, 7); ctx.fill();
+  // paper dress, teal with a wave hem
+  const dg = ctx.createLinearGradient(0, -150, 0, -40);
+  dg.addColorStop(0, '#2e7d86'); dg.addColorStop(1, '#1c4f63');
+  poly([[-17, -142], [19, -142], [34, -46], [17, -56], [2, -44], [-13, -56], [-32, -46]], dg, 'rgba(255,248,230,.9)');
+  ctx.strokeStyle = 'rgba(255,233,187,.85)'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let i = 0; i <= 4; i++) {
+    const hx = -28 + i * 14;
+    ctx.arc(hx + 7, -62, 7.5, Math.PI, 0, i % 2 === 0);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#e8a13a'; ctx.fillRect(-19, -104, 40, 10); // sash
+  poly([[14, -100], [34, -78 + Math.sin(t * 3) * 4], [20, -72], [8, -94]], '#c65a1e'); // sash tail
+  // satchel
+  ctx.fillStyle = '#8a5a24'; ctx.fillRect(-34, -96, 24, 28);
+  ctx.strokeStyle = 'rgba(255,248,230,.8)'; ctx.lineWidth = 2; ctx.strokeRect(-34, -96, 24, 28);
+  ctx.fillStyle = '#c99b4a'; ctx.fillRect(-34, -96, 24, 8);
+  // arms: one holds the hand-lantern out, one swings
+  const armSwing = walking ? Math.sin(S.walkPhase) * 9 : Math.sin(t * 2) * 2.5;
+  ctx.strokeStyle = '#e8b98a'; ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.moveTo(-14, -134); ctx.quadraticCurveTo(-30, -104, -24 + armSwing, -76); ctx.stroke();
+  ctx.strokeStyle = '#2e7d86'; ctx.lineWidth = 13;
+  ctx.beginPath(); ctx.moveTo(-14, -136); ctx.quadraticCurveTo(-26, -116, -27, -102); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(16, -136); ctx.quadraticCurveTo(36, -118, 44, -100); ctx.stroke();
+  ctx.strokeStyle = '#e8b98a'; ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.moveTo(42, -102); ctx.lineTo(52, -88); ctx.stroke();
+  // hand lantern on a stick
+  ctx.strokeStyle = '#5a3a16'; ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.moveTo(52, -90); ctx.lineTo(78, -118); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(78, -118); ctx.lineTo(78, -106); ctx.stroke();
+  lantern(78, -82 + Math.sin(t * 2.4) * 3, .95, '#e86a2a', t, 2);
+  // head, hair bun, red scarf flying behind
+  const scarfWave = Math.sin(t * 3.4) * 6 + (walking ? 8 : 0);
+  poly([[-8, -140], [-46 - scarfWave, -128 + Math.sin(t * 4) * 5], [-50 - scarfWave, -114 + Math.cos(t * 3.4) * 6], [-10, -126]], '#c62f2f', 'rgba(255,248,230,.8)');
+  ctx.fillStyle = '#f2c49b'; ctx.beginPath(); ctx.arc(2, -162, 23, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,248,230,.9)'; ctx.lineWidth = 2.4; ctx.stroke();
+  ctx.fillStyle = '#241a30'; // hair: a cap swept back, plus the bun
+  ctx.beginPath();
+  ctx.arc(0, -164, 23, Math.PI * .88, Math.PI * 1.98);
+  ctx.quadraticCurveTo(10, -176, -4, -172);
+  ctx.quadraticCurveTo(-16, -168, -21, -156);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(-13, -188, 11, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#c62f2f'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-13, -188); ctx.lineTo(-26, -172 + Math.sin(t * 3) * 3); ctx.stroke();
+  ctx.fillStyle = '#ffd98a'; ctx.beginPath(); ctx.arc(-13, -188, 3.6, 0, 7); ctx.fill();
+  ctx.fillStyle = '#22304f'; // eye + brow
+  ctx.beginPath(); ctx.arc(13, -162, 3.1, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#241a30'; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.moveTo(7, -171); ctx.quadraticCurveTo(13, -174, 19, -171); ctx.stroke();
+  ctx.fillStyle = 'rgba(232,120,110,.65)'; ctx.beginPath(); ctx.arc(17, -152, 5.5, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#a34a3a'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(12, -150, 6, .25, 1.5); ctx.stroke();
+  poly([[-12, -146], [16, -146], [12, -134], [-8, -134]], '#c62f2f', 'rgba(255,248,230,.8)'); // scarf wrap
+  ctx.restore();
+}
+
+// ---------- hotspot markers ----------
+function drawMarkers(t) {
+  for (const h of hotspots()) {
+    const cx = h.x + h.w / 2, cy = h.y + Math.min(46, h.h / 2);
+    const isHover = S.hover && S.hover.id === h.id;
+    const pulse = 1 + Math.sin(t * 3 + cx * .02) * .16;
+    ctx.save();
+    if (isHover) {
+      ctx.strokeStyle = 'rgba(255,217,138,.95)'; ctx.lineWidth = 3; ctx.setLineDash([10, 7]);
+      ctx.lineDashOffset = -t * 34;
+      ctx.beginPath(); ctx.roundRect(h.x, h.y, h.w, h.h, 18); ctx.stroke(); ctx.setLineDash([]);
+      glow(cx, cy, 66, 'rgba(255,200,110,.9)', .55);
+    }
+    ctx.translate(cx, cy); ctx.scale(pulse, pulse);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = isHover ? '#ffd98a' : 'rgba(255,217,138,.88)';
+    ctx.strokeStyle = '#6e2a08'; ctx.lineWidth = 2;
+    const s = isHover ? 10 : 8;
+    ctx.fillRect(-s / 2, -s / 2, s, s); ctx.strokeRect(-s / 2, -s / 2, s, s);
+    ctx.restore();
+    if (S.look) {
+      ctx.font = '600 15px Georgia'; ctx.textAlign = 'center';
+      const tw = ctx.measureText(h.label).width + 24;
+      ctx.fillStyle = 'rgba(18,13,36,.88)';
+      ctx.beginPath(); ctx.roundRect(cx - tw / 2, cy - 44, tw, 27, 13); ctx.fill();
+      ctx.strokeStyle = 'rgba(201,155,74,.9)'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = '#ffe9bb'; ctx.fillText(h.label, cx, cy - 25);
+      ctx.textAlign = 'left';
+    }
+  }
+}
+
+// ---------- input ----------
+function canvasPos(ev) {
+  const r = cv.getBoundingClientRect();
+  return { x: (ev.clientX - r.left) / r.width * W, y: (ev.clientY - r.top) / r.height * H, rx: ev.clientX - r.left, ry: ev.clientY - r.top, rw: r.width, rh: r.height };
+}
+function hotspotAt(p) {
+  const hs = hotspots();
+  for (let i = hs.length - 1; i >= 0; i--) {
+    const h = hs[i];
+    if (p.x >= h.x && p.x <= h.x + h.w && p.y >= h.y && p.y <= h.y + h.h) return h;
+  }
+  return null;
+}
+cv.addEventListener('mousemove', ev => {
+  if (!S.started || S.ended) return;
+  const p = canvasPos(ev), h = hotspotAt(p);
+  S.hover = h;
+  const lab = $('hoverLabel');
+  if (h) {
+    lab.style.display = 'block';
+    lab.textContent = (S.selected ? 'Use ' + ITEMS[S.selected].short + ' on ' : h.verb + ' ') + h.label;
+    lab.style.left = (p.rx / p.rw * 100) + '%';
+    lab.style.top = (p.ry / p.rh * 100) + '%';
+    cv.style.cursor = 'pointer';
+  } else { lab.style.display = 'none'; cv.style.cursor = 'default'; }
+  updateVerb();
+});
+cv.addEventListener('click', ev => {
+  if (!S.started || S.ended) return;
+  audio(); S.clicks++;
+  const p = canvasPos(ev), h = hotspotAt(p);
+  if (h) {
+    S.walkTo = Math.max(70, Math.min(1210, h.walkX));
+    S.face = S.walkTo >= S.x ? 1 : -1;
+    S.pending = h; clickSnd();
+  } else {
+    S.walkTo = Math.max(70, Math.min(1210, p.x));
+    S.face = S.walkTo >= S.x ? 1 : -1;
+    S.pending = null;
+    if (S.selected) { S.selected = null; renderInv(); }
+  }
+});
+const keys = {};
+addEventListener('keydown', ev => {
+  keys[ev.code] = true;
+  if (!S.started) { if (ev.code === 'Enter' || ev.code === 'Space') startGame(); return; }
+  if (ev.code === 'KeyL') toggleLook();
+  if (ev.code === 'KeyH') hint();
+  if (ev.code === 'KeyM') toggleSound();
+  if (ev.code === 'Tab') {
+    ev.preventDefault();
+    const hs = hotspots();
+    S.tabIdx = (S.tabIdx + 1) % hs.length;
+    S.hover = hs[S.tabIdx]; updateVerb();
+    sayNow('Mei', hs[S.tabIdx].verb + ' ' + hs[S.tabIdx].label + ' — Enter to go.');
+  }
+  if (ev.code === 'Enter' && S.hover) {
+    S.walkTo = S.hover.walkX; S.face = S.walkTo >= S.x ? 1 : -1; S.pending = S.hover; S.clicks++;
+  }
+  if (ev.code === 'Space') { ev.preventDefault(); $('dialogue').click(); }
+});
+addEventListener('keyup', ev => { keys[ev.code] = false; });
+
+// ---------- chrome buttons ----------
+function toggleLook() { S.look = !S.look; $('btnLook').classList.toggle('on', S.look); clickSnd(); }
+function toggleSound() { S.sound = !S.sound; $('btnSound').textContent = S.sound ? 'Sound' : 'Muted'; if (S.sound) clickSnd(); }
+$('btnLook').addEventListener('click', () => { audio(); toggleLook(); });
+$('btnHint').addEventListener('click', () => { audio(); hint(); });
+$('btnSound').addEventListener('click', toggleSound);
+$('btnRestart').addEventListener('click', () => location.href = location.pathname);
+$('btnAgain').addEventListener('click', () => location.href = location.pathname);
+function startGame() {
+  if (S.started) return;
+  S.started = true; S.t0 = Date.now(); audio(); chime(); rustle();
+  $('titlePanel').classList.add('hidden');
+  say('Mei', 'Moonrise soon, and the great lantern is dark. No light, no shadow-bridge, no festival. Deep breath, Mei.');
+  say('Mei', 'First: through the festival gate to the night market. The gate crane is watching me. Cranes always want something.');
+}
+$('btnStart').addEventListener('click', startGame);
+
+// ---------- main loop ----------
+let lastTs = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  const t = ts / 1000;
+  const dt = Math.min(.05, lastTs ? (ts - lastTs) / 1000 : .016);
+  lastTs = ts;
+  // keyboard walking
+  if (S.started && !S.ended) {
+    const dir = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+    if (dir) {
+      S.x = Math.max(70, Math.min(1210, S.x + dir * 270 * dt));
+      S.face = dir; S.walkPhase += dt * 11; S.walkTo = null; S.pending = null;
+    } else if (S.walkTo !== null) {
+      const dx = S.walkTo - S.x, step = 300 * dt;
+      if (Math.abs(dx) <= step) {
+        S.x = S.walkTo; S.walkTo = null;
+        if (S.pending) { const h = S.pending; S.pending = null; act(h); }
+      } else {
+        S.x += Math.sign(dx) * step; S.face = Math.sign(dx); S.walkPhase += dt * 11;
+      }
+    }
+  }
+  if (S.craneFly > 0 && S.craneFly < 1.6) S.craneFly += dt * .55;
+  if (S.bridgeGlow > 0 && S.bridgeGlow < 1) S.bridgeGlow += dt * .5;
+  if (S.scene === 0) drawScene0(t);
+  else if (S.scene === 1) drawScene1(t);
+  else drawScene2(t);
+  drawMei(t);
+  if (S.started && !S.ended) drawMarkers(t);
+  paperGrain(t);
+  if (S.started && !S.ended) {
+    const secs = Math.floor((Date.now() - S.t0) / 1000);
+    $('clock').textContent = 'moonrise in ' + Math.max(0, 30 - Math.floor(secs / 60)) + ' min · ' + S.clicks + ' clicks';
+  }
+}
+requestAnimationFrame(frame);
+
+// ---------- staged screenshots (?shot=1..4): real renders, set state ----------
+(function stage() {
+  const q = new URLSearchParams(location.search).get('shot');
+  renderInv(); objective();
+  sayNow('Mei', 'Moonrise soon, and the great lantern is dark…');
+  if (!q) return;
+  S.started = true; S.t0 = Date.now() - 84000; S.clicks = [0, 6, 17, 31][+q - 1] || 0;
+  $('titlePanel').classList.add('hidden');
+  const setDlg = (sp, tx) => { dlgQueue = [[sp, tx]]; nextLine(true); };
+  if (q === '1') {
+    S.x = 528; S.face = -1; S.look = true; $('btnLook').classList.add('on');
+    setDlg('Mei', 'Moonrise soon, and the great lantern is dark. No light, no shadow-bridge, no festival. First — that kite, and its red thread.');
+  } else if (q === '2') {
+    S.flags.pole = true; S.inv = ['umbrella', 'matches', 'pole'];
+    S.x = 360; S.face = -1; S.selected = 'pole'; renderInv(); objective();
+    S.hover = hotspots()[0];
+    setDlg('Mei', 'One bamboo pole, borrowed with intent. Easy now, kite — Grandma folded you, and she folds grudges too.');
+  } else if (q === '3') {
+    S.scene = 1; S.flags.pole = S.flags.thread = S.flags.fish = S.flags.gateOpen = S.flags.cog = true;
+    S.inv = ['umbrella', 'matches', 'pole', 'cog'];
+    S.x = 640; S.face = 1; S.selected = 'cog'; renderInv(); objective();
+    S.hover = hotspots()[2];
+    setDlg('Keeper Luo', 'Mind the puddles, Mei! My great gear lost a tooth at noon and the whole market\'s time is limping.');
+  } else if (q === '4') {
+    S.scene = 2;
+    S.flags.pole = S.flags.thread = S.flags.fish = S.flags.gateOpen = S.flags.cog = true;
+    S.flags.gear = S.flags.jar = S.flags.key = S.flags.jarIn = S.flags.lit = S.flags.gate3 = true;
+    S.inv = ['umbrella', 'matches', 'pole', 'key'];
+    S.x = 962; S.face = 1; S.bridgeGlow = 1; S.dawn = true; renderInv(); objective();
+    setDlg('Mei', 'Light first. Then walk. The shadow-bridge holds — happy festival, Qingxi!');
+    $('endText').textContent = 'Mei crosses the bridge of shadows as the first festival lanterns rise from the river. The crane keeps the fish. Mochi keeps the roof. Grandma pretends she never doubted.';
+    $('endStats').textContent = 'The tale took 31 clicks and 84 seconds of moonlight. Matches remaining: six of seven. Grandma will count.';
+    $('endPanel').classList.remove('hidden');
+  }
+  updateVerb();
+})();
+window.__lantern = S; // for automated play-testing
+</script>
+</body>
+</html>
